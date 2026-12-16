@@ -1,0 +1,980 @@
+{
+  "ingredients": [
+    {
+      "id": "thit-ba-chi",
+      "name": "Thịt ba chỉ",
+      "aliases": ["thịt heo", "ba rọi", "thịt ba rọi"],
+      "state": "raw",
+      "stateLabel": "Tươi sống",
+      "category": "meat",
+      "avoidTags": [],
+      "defaultUnit": "g",
+      "supportedUnits": ["g", "kg"],
+      "unitConversions": [],
+      "nutritionProfile": {
+        "sourceCode": "USDA-FDC-167820",
+        "sourceName": "USDA FoodData Central / ĐCCT Việt Nam",
+        "sourceVersion": "2025.04",
+        "foodState": "raw",
+        "ediblePortionFactor": 1.0,
+        "kcalPer100g": 518,
+        "proteinGPer100g": 9.3,
+        "carbsGPer100g": 0.0,
+        "fatGPer100g": 53.0
+      }
+    },
+    {
+      "id": "trung-ga",
+      "name": "Trứng gà",
+      "aliases": ["trứng", "trứng gà ta"],
+      "state": "raw",
+      "stateLabel": "Tươi sống",
+      "category": "egg",
+      "avoidTags": [],
+      "defaultUnit": "qua",
+      "supportedUnits": ["qua", "g"],
+      "unitConversions": [
+        {
+          "unit": "qua",
+          "gramsPerUnit": 50,
+          "basisNote": "1 quả trứng gà cỡ vừa phần ăn được ~50 g (bỏ vỏ theo USDA)"
+        }
+      ],
+      "nutritionProfile": {
+        "sourceCode": "USDA-FDC-171287",
+        "sourceName": "USDA FoodData Central",
+        "sourceVersion": "2025.04",
+        "foodState": "raw_edible",
+        "ediblePortionFactor": 1.0,
+        "kcalPer100g": 143,
+        "proteinGPer100g": 12.6,
+        "carbsGPer100g": 0.7,
+        "fatGPer100g": 9.5
+      }
+    },
+    {
+      "id": "nuoc-dua",
+      "name": "Nước dừa",
+      "aliases": ["nước dừa tươi"],
+      "state": "fresh",
+      "stateLabel": "Tươi",
+      "category": "liquid",
+      "avoidTags": [],
+      "defaultUnit": "ml",
+      "supportedUnits": ["ml", "l", "g"],
+      "unitConversions": [
+        {
+          "unit": "ml",
+          "gramsPerUnit": 1.0,
+          "basisNote": "1 ml nước dừa tươi ≈ 1.0 g theo USDA"
+        }
+      ],
+      "nutritionProfile": {
+        "sourceCode": "USDA-FDC-170174",
+        "sourceName": "USDA FoodData Central",
+        "sourceVersion": "2025.04",
+        "foodState": "fresh",
+        "ediblePortionFactor": 1.0,
+        "kcalPer100g": 19,
+        "proteinGPer100g": 0.7,
+        "carbsGPer100g": 3.7,
+        "fatGPer100g": 0.2
+      }
+    },
+    {
+      "id": "hanh-tim",
+      "name": "Hành tím",
+      "aliases": ["hành khô", "củ hành tím"],
+      "state": "raw",
+      "stateLabel": "Tươi",
+      "category": "aromatic",
+      "avoidTags": [],
+      "defaultUnit": "cu",
+      "supportedUnits": ["cu", "g"],
+      "unitConversions": [
+        {
+          "unit": "cu",
+          "gramsPerUnit": 15,
+          "basisNote": "1 củ hành tím vừa phần ăn được ~15 g"
+        }
+      ],
+      "nutritionProfile": {
+        "sourceCode": "USDA-FDC-170499",
+        "sourceName": "USDA FoodData Central",
+        "sourceVersion": "2025.04",
+        "foodState": "raw",
+        "ediblePortionFactor": 1.0,
+        "kcalPer100g": 72,
+        "proteinGPer100g": 2.5,
+        "carbsGPer100g": 16.8,
+        "fatGPer100g": 0.1
+      }
+    },
+    {
+      "id": "nuoc-mam",
+      "name": "Nước mắm",
+      "aliases": ["nước mắm cốt"],
+      "state": "prepared",
+      "stateLabel": "Đóng chai",
+      "category": "seasoning",
+      "avoidTags": [],
+      "defaultUnit": "thia-canh",
+      "supportedUnits": ["thia-canh", "thia-ca-phe", "ml", "g"],
+      "unitConversions": [
+        {
+          "unit": "ml",
+          "gramsPerUnit": 1.2,
+          "basisNote": "1 ml nước mắm ≈ 1.2 g"
+        },
+        {
+          "unit": "thia-canh",
+          "gramsPerUnit": 18,
+          "basisNote": "1 thìa canh (15 ml) nước mắm ≈ 18 g"
+        },
+        {
+          "unit": "thia-ca-phe",
+          "gramsPerUnit": 6,
+          "basisNote": "1 thìa cà phê (5 ml) nước mắm ≈ 6 g"
+        }
+      ],
+      "nutritionProfile": {
+        "sourceCode": "USDA-FDC-172245",
+        "sourceName": "USDA FoodData Central",
+        "sourceVersion": "2025.04",
+        "foodState": "prepared",
+        "ediblePortionFactor": 1.0,
+        "kcalPer100g": 35,
+        "proteinGPer100g": 5.1,
+        "carbsGPer100g": 3.6,
+        "fatGPer100g": 0.0
+      }
+    },
+    {
+      "id": "duong",
+      "name": "Đường",
+      "aliases": ["đường trắng", "đường cát"],
+      "state": "prepared",
+      "stateLabel": "Khô",
+      "category": "seasoning",
+      "avoidTags": [],
+      "defaultUnit": "thia-canh",
+      "supportedUnits": ["thia-canh", "thia-ca-phe", "g"],
+      "unitConversions": [
+        {
+          "unit": "thia-canh",
+          "gramsPerUnit": 12.5,
+          "basisNote": "1 thìa canh đường cát ≈ 12.5 g (USDA)"
+        },
+        {
+          "unit": "thia-ca-phe",
+          "gramsPerUnit": 4.2,
+          "basisNote": "1 thìa cà phê đường cát ≈ 4.2 g (USDA)"
+        }
+      ],
+      "nutritionProfile": {
+        "sourceCode": "USDA-FDC-169655",
+        "sourceName": "USDA FoodData Central",
+        "sourceVersion": "2025.04",
+        "foodState": "prepared",
+        "ediblePortionFactor": 1.0,
+        "kcalPer100g": 387,
+        "proteinGPer100g": 0.0,
+        "carbsGPer100g": 100.0,
+        "fatGPer100g": 0.0
+      }
+    },
+    {
+      "id": "tieu",
+      "name": "Tiêu",
+      "aliases": ["tiêu xay", "hạt tiêu"],
+      "state": "ground",
+      "stateLabel": "Xay",
+      "category": "seasoning",
+      "avoidTags": [],
+      "defaultUnit": "g",
+      "supportedUnits": ["g", "thia-ca-phe"],
+      "unitConversions": [
+        {
+          "unit": "thia-ca-phe",
+          "gramsPerUnit": 2.3,
+          "basisNote": "1 thìa cà phê tiêu xay ≈ 2.3 g (USDA)"
+        }
+      ],
+      "nutritionProfile": {
+        "sourceCode": "USDA-FDC-170931",
+        "sourceName": "USDA FoodData Central",
+        "sourceVersion": "2025.04",
+        "foodState": "ground",
+        "ediblePortionFactor": 1.0,
+        "kcalPer100g": 251,
+        "proteinGPer100g": 10.4,
+        "carbsGPer100g": 64.0,
+        "fatGPer100g": 3.3
+      }
+    },
+    {
+      "id": "rau-ngot",
+      "name": "Rau ngót",
+      "aliases": ["bồ ngót", "rau bồ ngót"],
+      "state": "raw",
+      "stateLabel": "Tươi",
+      "category": "vegetable",
+      "avoidTags": [],
+      "defaultUnit": "g",
+      "supportedUnits": ["g", "kg"],
+      "unitConversions": [],
+      "nutritionProfile": {
+        "sourceCode": "VDD-VN-3041",
+        "sourceName": "Bảng thành phần thực phẩm Việt Nam (Viện Dinh dưỡng)",
+        "sourceVersion": "2007",
+        "foodState": "raw_edible",
+        "ediblePortionFactor": 1.0,
+        "kcalPer100g": 35,
+        "proteinGPer100g": 5.3,
+        "carbsGPer100g": 3.4,
+        "fatGPer100g": 0.0
+      }
+    },
+    {
+      "id": "tom-tuoi",
+      "name": "Tôm tươi",
+      "aliases": ["tôm", "tôm sú", "tôm thẻ"],
+      "state": "raw",
+      "stateLabel": "Tươi sống",
+      "category": "seafood",
+      "avoidTags": ["shrimp"],
+      "defaultUnit": "g",
+      "supportedUnits": ["g", "kg"],
+      "unitConversions": [],
+      "nutritionProfile": {
+        "sourceCode": "USDA-FDC-175180",
+        "sourceName": "USDA FoodData Central",
+        "sourceVersion": "2025.04",
+        "foodState": "raw_edible",
+        "ediblePortionFactor": 1.0,
+        "kcalPer100g": 85,
+        "proteinGPer100g": 20.1,
+        "carbsGPer100g": 0.0,
+        "fatGPer100g": 0.5
+      }
+    },
+    {
+      "id": "nuoc",
+      "name": "Nước",
+      "aliases": ["nước lọc", "nước sôi"],
+      "state": "plain",
+      "stateLabel": "Nước lọc",
+      "category": "liquid",
+      "avoidTags": [],
+      "defaultUnit": "ml",
+      "supportedUnits": ["ml", "l"],
+      "unitConversions": [
+        {
+          "unit": "ml",
+          "gramsPerUnit": 1.0,
+          "basisNote": "1 ml nước = 1.0 g"
+        }
+      ],
+      "nutritionProfile": {
+        "sourceCode": "USDA-FDC-173644",
+        "sourceName": "USDA FoodData Central",
+        "sourceVersion": "2025.04",
+        "foodState": "plain",
+        "ediblePortionFactor": 1.0,
+        "kcalPer100g": 0,
+        "proteinGPer100g": 0.0,
+        "carbsGPer100g": 0.0,
+        "fatGPer100g": 0.0
+      }
+    },
+    {
+      "id": "dau-an",
+      "name": "Dầu ăn",
+      "aliases": ["dầu thực vật", "dầu đậu nành"],
+      "state": "prepared",
+      "stateLabel": "Đóng chai",
+      "category": "oil",
+      "avoidTags": [],
+      "defaultUnit": "thia-canh",
+      "supportedUnits": ["thia-canh", "thia-ca-phe", "ml", "g"],
+      "unitConversions": [
+        {
+          "unit": "ml",
+          "gramsPerUnit": 0.91,
+          "basisNote": "1 ml dầu thực vật ≈ 0.91 g (USDA)"
+        },
+        {
+          "unit": "thia-canh",
+          "gramsPerUnit": 13.6,
+          "basisNote": "1 thìa canh (15 ml) dầu thực vật ≈ 13.6 g (USDA)"
+        },
+        {
+          "unit": "thia-ca-phe",
+          "gramsPerUnit": 4.5,
+          "basisNote": "1 thìa cà phê (5 ml) dầu thực vật ≈ 4.5 g (USDA)"
+        }
+      ],
+      "nutritionProfile": {
+        "sourceCode": "USDA-FDC-171413",
+        "sourceName": "USDA FoodData Central",
+        "sourceVersion": "2025.04",
+        "foodState": "prepared",
+        "ediblePortionFactor": 1.0,
+        "kcalPer100g": 884,
+        "proteinGPer100g": 0.0,
+        "carbsGPer100g": 0.0,
+        "fatGPer100g": 100.0
+      }
+    },
+    {
+      "id": "muoi",
+      "name": "Muối",
+      "aliases": ["muối ăn", "muối tinh"],
+      "state": "prepared",
+      "stateLabel": "Khô",
+      "category": "seasoning",
+      "avoidTags": [],
+      "defaultUnit": "thia-ca-phe",
+      "supportedUnits": ["thia-ca-phe", "g"],
+      "unitConversions": [
+        {
+          "unit": "thia-ca-phe",
+          "gramsPerUnit": 6.0,
+          "basisNote": "1 thìa cà phê muối ăn ≈ 6.0 g (USDA)"
+        }
+      ],
+      "nutritionProfile": {
+        "sourceCode": "USDA-FDC-173468",
+        "sourceName": "USDA FoodData Central",
+        "sourceVersion": "2025.04",
+        "foodState": "prepared",
+        "ediblePortionFactor": 1.0,
+        "kcalPer100g": 0,
+        "proteinGPer100g": 0.0,
+        "carbsGPer100g": 0.0,
+        "fatGPer100g": 0.0
+      }
+    },
+    {
+      "id": "rau-muong",
+      "name": "Rau muống",
+      "aliases": ["rau muống nước", "rau muống cạn"],
+      "state": "raw",
+      "stateLabel": "Tươi",
+      "category": "vegetable",
+      "avoidTags": [],
+      "defaultUnit": "g",
+      "supportedUnits": ["g", "kg"],
+      "unitConversions": [],
+      "nutritionProfile": {
+        "sourceCode": "VDD-VN-3037",
+        "sourceName": "Bảng thành phần thực phẩm Việt Nam (Viện Dinh dưỡng)",
+        "sourceVersion": "2007",
+        "foodState": "raw_edible",
+        "ediblePortionFactor": 1.0,
+        "kcalPer100g": 25,
+        "proteinGPer100g": 3.2,
+        "carbsGPer100g": 2.5,
+        "fatGPer100g": 0.0
+      }
+    },
+    {
+      "id": "toi",
+      "name": "Tỏi",
+      "aliases": ["tỏi ta", "củ tỏi"],
+      "state": "raw",
+      "stateLabel": "Tươi",
+      "category": "aromatic",
+      "avoidTags": [],
+      "defaultUnit": "tep",
+      "supportedUnits": ["tep", "cu", "g"],
+      "unitConversions": [
+        {
+          "unit": "tep",
+          "gramsPerUnit": 3.0,
+          "basisNote": "1 tép tỏi vừa ≈ 3 g (USDA)"
+        },
+        {
+          "unit": "cu",
+          "gramsPerUnit": 30.0,
+          "basisNote": "1 củ tỏi vừa ≈ 30 g"
+        }
+      ],
+      "nutritionProfile": {
+        "sourceCode": "USDA-FDC-169230",
+        "sourceName": "USDA FoodData Central",
+        "sourceVersion": "2025.04",
+        "foodState": "raw",
+        "ediblePortionFactor": 1.0,
+        "kcalPer100g": 149,
+        "proteinGPer100g": 6.4,
+        "carbsGPer100g": 33.1,
+        "fatGPer100g": 0.5
+      }
+    },
+    {
+      "id": "nuoc-tuong",
+      "name": "Nước tương",
+      "aliases": ["xì dầu"],
+      "state": "prepared",
+      "stateLabel": "Đóng chai",
+      "category": "seasoning",
+      "avoidTags": [],
+      "defaultUnit": "thia-canh",
+      "supportedUnits": ["thia-canh", "thia-ca-phe", "ml", "g"],
+      "unitConversions": [
+        {
+          "unit": "ml",
+          "gramsPerUnit": 1.07,
+          "basisNote": "1 ml nước tương ≈ 1.07 g (USDA)"
+        },
+        {
+          "unit": "thia-canh",
+          "gramsPerUnit": 16.0,
+          "basisNote": "1 thìa canh (15 ml) nước tương ≈ 16 g (USDA)"
+        },
+        {
+          "unit": "thia-ca-phe",
+          "gramsPerUnit": 5.3,
+          "basisNote": "1 thìa cà phê (5 ml) nước tương ≈ 5.3 g"
+        }
+      ],
+      "nutritionProfile": {
+        "sourceCode": "USDA-FDC-174277",
+        "sourceName": "USDA FoodData Central",
+        "sourceVersion": "2025.04",
+        "foodState": "prepared",
+        "ediblePortionFactor": 1.0,
+        "kcalPer100g": 53,
+        "proteinGPer100g": 8.1,
+        "carbsGPer100g": 4.9,
+        "fatGPer100g": 0.6
+      }
+    },
+    {
+      "id": "dau-hu-chien",
+      "name": "Đậu hũ chiên",
+      "aliases": ["đậu phụ chiên", "đậu rán", "đậu phụ rán", "đậu hũ rán", "đậu phụ"],
+      "state": "fried",
+      "stateLabel": "Đã chiên",
+      "category": "protein",
+      "avoidTags": [],
+      "defaultUnit": "mieng",
+      "supportedUnits": ["mieng", "g"],
+      "unitConversions": [
+        {
+          "unit": "mieng",
+          "gramsPerUnit": 50.0,
+          "basisNote": "1 miếng đậu hũ chiên sẵn ≈ 50 g"
+        }
+      ],
+      "nutritionProfile": {
+        "sourceCode": "USDA-FDC-172448",
+        "sourceName": "USDA FoodData Central",
+        "sourceVersion": "2025.04",
+        "foodState": "fried",
+        "ediblePortionFactor": 1.0,
+        "kcalPer100g": 271,
+        "proteinGPer100g": 17.2,
+        "carbsGPer100g": 10.5,
+        "fatGPer100g": 20.2
+      }
+    },
+    {
+      "id": "dau-hu-trang",
+      "name": "Đậu hũ trắng",
+      "aliases": ["đậu phụ", "đậu phụ trắng", "đậu hũ", "đậu hũ chưa chiên", "đậu phụ chưa chiên"],
+      "state": "raw",
+      "stateLabel": "Chưa chiên",
+      "category": "protein",
+      "avoidTags": [],
+      "defaultUnit": "bia",
+      "supportedUnits": ["bia", "mieng", "g"],
+      "unitConversions": [
+        {
+          "unit": "bia",
+          "gramsPerUnit": 100.0,
+          "basisNote": "1 bìa đậu hũ trắng vừa ≈ 100 g"
+        },
+        {
+          "unit": "mieng",
+          "gramsPerUnit": 50.0,
+          "basisNote": "1 miếng đậu hũ trắng cắt đôi từ bìa ≈ 50 g"
+        }
+      ],
+      "nutritionProfile": {
+        "sourceCode": "USDA-FDC-172475",
+        "sourceName": "USDA FoodData Central",
+        "sourceVersion": "2025.04",
+        "foodState": "raw",
+        "ediblePortionFactor": 1.0,
+        "kcalPer100g": 76,
+        "proteinGPer100g": 8.1,
+        "carbsGPer100g": 1.9,
+        "fatGPer100g": 4.8
+      }
+    },
+    {
+      "id": "ca-chua",
+      "name": "Cà chua",
+      "aliases": ["trái cà chua", "quả cà chua"],
+      "state": "raw",
+      "stateLabel": "Tươi",
+      "category": "vegetable",
+      "avoidTags": [],
+      "defaultUnit": "qua",
+      "supportedUnits": ["qua", "g"],
+      "unitConversions": [
+        {
+          "unit": "qua",
+          "gramsPerUnit": 120.0,
+          "basisNote": "1 quả cà chua vừa ≈ 120 g (USDA)"
+        }
+      ],
+      "nutritionProfile": {
+        "sourceCode": "USDA-FDC-170457",
+        "sourceName": "USDA FoodData Central",
+        "sourceVersion": "2025.04",
+        "foodState": "raw",
+        "ediblePortionFactor": 1.0,
+        "kcalPer100g": 18,
+        "proteinGPer100g": 0.9,
+        "carbsGPer100g": 3.9,
+        "fatGPer100g": 0.2
+      }
+    },
+    {
+      "id": "hanh-la",
+      "name": "Hành lá",
+      "aliases": ["hành hoa"],
+      "state": "raw",
+      "stateLabel": "Tươi",
+      "category": "aromatic",
+      "avoidTags": [],
+      "defaultUnit": "nhanh",
+      "supportedUnits": ["nhanh", "g"],
+      "unitConversions": [
+        {
+          "unit": "nhanh",
+          "gramsPerUnit": 10.0,
+          "basisNote": "1 nhánh hành lá vừa ≈ 10 g"
+        }
+      ],
+      "nutritionProfile": {
+        "sourceCode": "USDA-FDC-170005",
+        "sourceName": "USDA FoodData Central",
+        "sourceVersion": "2025.04",
+        "foodState": "raw",
+        "ediblePortionFactor": 1.0,
+        "kcalPer100g": 32,
+        "proteinGPer100g": 1.8,
+        "carbsGPer100g": 7.3,
+        "fatGPer100g": 0.2
+      }
+    },
+    {
+      "id": "nam-huong",
+      "name": "Nấm hương",
+      "aliases": ["nấm đông cô", "nấm"],
+      "state": "fresh",
+      "stateLabel": "Tươi",
+      "category": "vegetable",
+      "avoidTags": ["mushroom"],
+      "defaultUnit": "g",
+      "supportedUnits": ["g", "kg"],
+      "unitConversions": [],
+      "nutritionProfile": {
+        "sourceCode": "USDA-FDC-169251",
+        "sourceName": "USDA FoodData Central",
+        "sourceVersion": "2025.04",
+        "foodState": "raw",
+        "ediblePortionFactor": 1.0,
+        "kcalPer100g": 34,
+        "proteinGPer100g": 2.2,
+        "carbsGPer100g": 6.8,
+        "fatGPer100g": 0.5
+      }
+    },
+    {
+      "id": "dau-phong",
+      "name": "Đậu phộng",
+      "aliases": ["lạc", "lạc rang", "đậu phộng rang"],
+      "state": "roasted",
+      "stateLabel": "Rang",
+      "category": "nut",
+      "avoidTags": ["peanut"],
+      "defaultUnit": "g",
+      "supportedUnits": ["g", "thia-canh"],
+      "unitConversions": [
+        {
+          "unit": "thia-canh",
+          "gramsPerUnit": 10.0,
+          "basisNote": "1 thìa canh đậu phộng giã ≈ 10 g"
+        }
+      ],
+      "nutritionProfile": {
+        "sourceCode": "USDA-FDC-172430",
+        "sourceName": "USDA FoodData Central",
+        "sourceVersion": "2025.04",
+        "foodState": "roasted",
+        "ediblePortionFactor": 1.0,
+        "kcalPer100g": 585,
+        "proteinGPer100g": 23.7,
+        "carbsGPer100g": 21.5,
+        "fatGPer100g": 49.7
+      }
+    },
+    {
+      "id": "ot-tuoi",
+      "name": "Ớt tươi",
+      "aliases": ["ớt", "ớt hiểm", "ớt sừng"],
+      "state": "raw",
+      "stateLabel": "Tươi",
+      "category": "aromatic",
+      "avoidTags": [],
+      "defaultUnit": "qua",
+      "supportedUnits": ["qua", "g"],
+      "unitConversions": [
+        {
+          "unit": "qua",
+          "gramsPerUnit": 5.0,
+          "basisNote": "1 quả ớt tươi nhỏ ≈ 5 g"
+        }
+      ],
+      "nutritionProfile": {
+        "sourceCode": "USDA-FDC-170106",
+        "sourceName": "USDA FoodData Central",
+        "sourceVersion": "2025.04",
+        "foodState": "raw",
+        "ediblePortionFactor": 1.0,
+        "kcalPer100g": 40,
+        "proteinGPer100g": 1.9,
+        "carbsGPer100g": 8.8,
+        "fatGPer100g": 0.4
+      }
+    },
+    {
+      "id": "chanh",
+      "name": "Chanh",
+      "aliases": ["chanh tươi", "nước cốt chanh"],
+      "state": "raw",
+      "stateLabel": "Tươi",
+      "category": "aromatic",
+      "avoidTags": [],
+      "defaultUnit": "qua",
+      "supportedUnits": ["qua", "g"],
+      "unitConversions": [
+        {
+          "unit": "qua",
+          "gramsPerUnit": 30.0,
+          "basisNote": "1 quả chanh ta phần nước và tép ăn được ≈ 30 g"
+        }
+      ],
+      "nutritionProfile": {
+        "sourceCode": "USDA-FDC-168153",
+        "sourceName": "USDA FoodData Central",
+        "sourceVersion": "2025.04",
+        "foodState": "raw_edible",
+        "ediblePortionFactor": 1.0,
+        "kcalPer100g": 30,
+        "proteinGPer100g": 0.7,
+        "carbsGPer100g": 10.5,
+        "fatGPer100g": 0.2
+      }
+    }
+  ],
+  "recipes": [
+    {
+      "id": "thit-kho-trung",
+      "title": "Thịt kho trứng",
+      "summary": "Đậm đà, mềm thơm, quen thuộc trong bữa cơm nhà.",
+      "category": "main",
+      "difficulty": "easy",
+      "spiceLevel": "none",
+      "totalMinutes": 45,
+      "defaultServings": 4,
+      "editorialOrder": 1,
+      "source": "editorial-com-nha-v1",
+      "tags": ["braised", "rich"],
+      "ingredients": [
+        {"id": "tkt-1", "ingredientId": "thit-ba-chi", "displayName": "Thịt ba chỉ", "quantity": 500, "unit": "g", "role": "main"},
+        {"id": "tkt-2", "ingredientId": "trung-ga", "displayName": "Trứng gà", "quantity": 4, "unit": "qua", "role": "main"},
+        {"id": "tkt-3", "ingredientId": "nuoc-dua", "displayName": "Nước dừa", "quantity": 400, "unit": "ml", "role": "main"},
+        {"id": "tkt-4", "ingredientId": "hanh-tim", "displayName": "Hành tím", "quantity": 2, "unit": "cu", "role": "required_seasoning"},
+        {"id": "tkt-5", "ingredientId": "nuoc-mam", "displayName": "Nước mắm", "quantity": 2, "unit": "thia-canh", "role": "required_seasoning"},
+        {"id": "tkt-6", "ingredientId": "duong", "displayName": "Đường", "quantity": 1, "unit": "thia-canh", "role": "required_seasoning"},
+        {"id": "tkt-7", "ingredientId": "tieu", "displayName": "Tiêu", "note": "Vừa đủ", "role": "to_taste"}
+      ],
+      "steps": [
+        {"id": "tkt-s1", "order": 1, "instruction": "Cắt thịt thành miếng vừa ăn. Băm hành tím, ướp cùng thịt, nước mắm và một ít tiêu trong khoảng 10 phút."},
+        {"id": "tkt-s2", "order": 2, "instruction": "Trong lúc ướp thịt, luộc trứng khoảng 10 phút tính từ khi nước sôi. Ngâm trứng vào nước mát rồi bóc vỏ."},
+        {"id": "tkt-s3", "order": 3, "instruction": "Cho đường và một thìa canh nước vào nồi, đun lửa nhỏ đến màu hổ phách. Thêm thịt, đảo nhẹ đến khi săn và áo đều màu."},
+        {"id": "tkt-s4", "order": 4, "instruction": "Rót nước dừa vào nồi, thêm nước nếu cần để vừa ngập thịt. Đun sôi rồi hạ lửa, kho liu riu khoảng 20 phút."},
+        {"id": "tkt-s5", "order": 5, "instruction": "Thêm trứng, kho tiếp khoảng 10 phút đến khi thịt chín mềm. Nêm lại theo khẩu vị, rắc tiêu và dùng cùng cơm nóng."}
+      ],
+      "tips": [
+        "Giữ lửa nhỏ để nước kho trong và thịt mềm. Nếu nước cạn nhanh, thêm một ít nước nóng.",
+        "Nước dừa đã có vị ngọt tự nhiên; hãy nếm trước khi thêm đường."
+      ]
+    },
+    {
+      "id": "canh-rau-ngot",
+      "title": "Canh rau ngót tôm",
+      "summary": "Thanh nhẹ, ngọt dịu, thêm xanh cho mâm cơm.",
+      "category": "soup",
+      "difficulty": "easy",
+      "spiceLevel": "none",
+      "totalMinutes": 20,
+      "defaultServings": 3,
+      "editorialOrder": 2,
+      "source": "editorial-com-nha-v1",
+      "tags": ["soup", "vegetables", "less_sweet"],
+      "ingredients": [
+        {"id": "crn-1", "ingredientId": "rau-ngot", "displayName": "Rau ngót", "quantity": 250, "unit": "g", "role": "main"},
+        {"id": "crn-2", "ingredientId": "tom-tuoi", "displayName": "Tôm tươi", "quantity": 150, "unit": "g", "role": "main"},
+        {"id": "crn-3", "ingredientId": "hanh-tim", "displayName": "Hành tím", "quantity": 1, "unit": "cu", "role": "required_seasoning"},
+        {"id": "crn-4", "ingredientId": "nuoc", "displayName": "Nước", "quantity": 800, "unit": "ml", "role": "optional"},
+        {"id": "crn-5", "ingredientId": "dau-an", "displayName": "Dầu ăn", "quantity": 1, "unit": "thia-ca-phe", "role": "required_seasoning"},
+        {"id": "crn-6", "ingredientId": "nuoc-mam", "displayName": "Nước mắm", "quantity": 1, "unit": "thia-ca-phe", "role": "required_seasoning"},
+        {"id": "crn-7", "ingredientId": "muoi", "displayName": "Muối", "note": "Vừa đủ", "role": "to_taste"}
+      ],
+      "steps": [
+        {"id": "crn-s1", "order": 1, "instruction": "Tuốt lá rau ngót, rửa sạch và để ráo. Bóc vỏ tôm, bỏ chỉ lưng rồi băm hoặc cắt nhỏ. Băm hành tím."},
+        {"id": "crn-s2", "order": 2, "instruction": "Làm nóng dầu, phi thơm hành rồi cho tôm vào đảo đến khi chuyển màu hồng."},
+        {"id": "crn-s3", "order": 3, "instruction": "Thêm nước, đun sôi và hớt bọt. Cho rau ngót vào, nấu khoảng 3–5 phút đến khi rau mềm và tôm chín."},
+        {"id": "crn-s4", "order": 4, "instruction": "Nêm nước mắm và muối từng chút một. Tắt bếp, múc ra bát và dùng khi còn ấm."}
+      ],
+      "tips": [
+        "Vò nhẹ rau sau khi rửa giúp lá mềm hơn; tránh vò quá nát.",
+        "Cho rau vào khi nước đang sôi và không nấu quá lâu để giữ màu xanh."
+      ]
+    },
+    {
+      "id": "rau-muong",
+      "title": "Rau muống xào tỏi",
+      "summary": "Giòn xanh, thơm tỏi, một món rau thật dễ thương.",
+      "category": "vegetable",
+      "difficulty": "easy",
+      "spiceLevel": "none",
+      "totalMinutes": 15,
+      "defaultServings": 3,
+      "editorialOrder": 3,
+      "source": "editorial-com-nha-v1",
+      "tags": ["vegetables", "less_sweet"],
+      "ingredients": [
+        {"id": "rm-1", "ingredientId": "rau-muong", "displayName": "Rau muống", "quantity": 400, "unit": "g", "role": "main"},
+        {"id": "rm-2", "ingredientId": "toi", "displayName": "Tỏi", "quantity": 5, "unit": "tep", "role": "main"},
+        {"id": "rm-3", "ingredientId": "dau-an", "displayName": "Dầu ăn", "quantity": 1, "unit": "thia-canh", "role": "required_seasoning"},
+        {"id": "rm-4", "ingredientId": "nuoc-tuong", "displayName": "Nước tương", "quantity": 1, "unit": "thia-canh", "role": "required_seasoning"},
+        {"id": "rm-5", "ingredientId": "muoi", "displayName": "Muối", "note": "Vừa đủ", "role": "to_taste"}
+      ],
+      "steps": [
+        {"id": "rm-s1", "order": 1, "instruction": "Nhặt rau muống, bỏ phần thân già, rửa sạch và cắt khúc vừa ăn. Bóc vỏ tỏi rồi đập dập."},
+        {"id": "rm-s2", "order": 2, "instruction": "Đun một nồi nước sôi, thêm chút muối. Chần rau khoảng 30 giây rồi vớt ra, để ráo."},
+        {"id": "rm-s3", "order": 3, "instruction": "Làm nóng dầu trong chảo, cho tỏi vào đảo đến khi dậy mùi. Thêm rau, xào nhanh trên lửa lớn khoảng 2–3 phút."},
+        {"id": "rm-s4", "order": 4, "instruction": "Nêm nước tương, đảo đều và nếm lại. Tắt bếp khi rau vừa chín, dọn ra đĩa và dùng ngay."}
+      ],
+      "tips": [
+        "Để rau thật ráo trước khi xào giúp chảo giữ nhiệt và rau ít ra nước.",
+        "Chia thành hai mẻ nếu chảo nhỏ để rau chín đều mà vẫn giòn."
+      ]
+    },
+    {
+      "id": "dau-hu",
+      "title": "Đậu hũ sốt cà chua",
+      "summary": "Mềm béo, chua dịu, giản đơn mà đưa cơm.",
+      "category": "vegetable",
+      "difficulty": "easy",
+      "spiceLevel": "none",
+      "totalMinutes": 20,
+      "defaultServings": 3,
+      "editorialOrder": 4,
+      "source": "editorial-com-nha-v1",
+      "tags": ["vegetables", "rich"],
+      "ingredients": [
+        {"id": "dh-1", "ingredientId": "dau-hu-chien", "displayName": "Đậu hũ chiên", "quantity": 3, "unit": "mieng", "role": "main"},
+        {"id": "dh-2", "ingredientId": "ca-chua", "displayName": "Cà chua", "quantity": 3, "unit": "qua", "role": "main"},
+        {"id": "dh-3", "ingredientId": "hanh-tim", "displayName": "Hành tím", "quantity": 1, "unit": "cu", "role": "required_seasoning"},
+        {"id": "dh-4", "ingredientId": "hanh-la", "displayName": "Hành lá", "quantity": 2, "unit": "nhanh", "role": "required_seasoning"},
+        {"id": "dh-5", "ingredientId": "dau-an", "displayName": "Dầu ăn", "quantity": 1, "unit": "thia-canh", "role": "required_seasoning"},
+        {"id": "dh-6", "ingredientId": "nuoc-tuong", "displayName": "Nước tương", "quantity": 1, "unit": "thia-canh", "role": "required_seasoning"},
+        {"id": "dh-7", "ingredientId": "nuoc", "displayName": "Nước", "quantity": 100, "unit": "ml", "role": "optional"},
+        {"id": "dh-8", "ingredientId": "muoi", "displayName": "Muối", "note": "Vừa đủ", "role": "to_taste"},
+        {"id": "dh-9", "ingredientId": "duong", "displayName": "Đường", "note": "Vừa đủ", "role": "to_taste"}
+      ],
+      "steps": [
+        {"id": "dh-s1", "order": 1, "instruction": "Cắt đậu hũ chiên thành miếng vừa ăn. Rửa cà chua, cắt hạt lựu; băm hành tím và thái nhỏ hành lá."},
+        {"id": "dh-s2", "order": 2, "instruction": "Phi thơm hành tím với dầu. Cho cà chua vào, thêm chút muối rồi đảo khoảng 5 phút để cà chua mềm."},
+        {"id": "dh-s3", "order": 3, "instruction": "Thêm nước và nước tương, khuấy đều. Cho đậu hũ vào, hạ lửa và đun khoảng 7 phút để thấm sốt."},
+        {"id": "dh-s4", "order": 4, "instruction": "Nêm lại với một ít đường nếu sốt có vị quá chua. Rắc hành lá, đảo nhẹ rồi tắt bếp."}
+      ],
+      "tips": [
+        "Dùng cà chua chín đỏ để sốt có màu đẹp và vị ngọt dịu.",
+        "Lắc nhẹ chảo thay vì đảo mạnh để giữ miếng đậu nguyên vẹn."
+      ]
+    },
+    {
+      "id": "trung-chien-hanh",
+      "title": "Trứng chiên hành lá",
+      "summary": "Nhanh gọn, thơm bùi, hợp bữa cơm bận rộn.",
+      "category": "main",
+      "difficulty": "easy",
+      "spiceLevel": "none",
+      "totalMinutes": 10,
+      "defaultServings": 2,
+      "editorialOrder": 5,
+      "source": "editorial-com-nha-v1",
+      "tags": ["less_sweet"],
+      "ingredients": [
+        {"id": "tch-1", "ingredientId": "trung-ga", "displayName": "Trứng gà", "quantity": 3, "unit": "qua", "role": "main"},
+        {"id": "tch-2", "ingredientId": "hanh-la", "displayName": "Hành lá", "quantity": 2, "unit": "nhanh", "role": "required_seasoning"},
+        {"id": "tch-3", "ingredientId": "dau-an", "displayName": "Dầu ăn", "quantity": 1, "unit": "thia-canh", "role": "required_seasoning"},
+        {"id": "tch-4", "ingredientId": "nuoc-mam", "displayName": "Nước mắm", "quantity": 1, "unit": "thia-ca-phe", "role": "required_seasoning"},
+        {"id": "tch-5", "ingredientId": "tieu", "displayName": "Tiêu", "note": "Vừa đủ", "role": "to_taste"}
+      ],
+      "steps": [
+        {"id": "tch-s1", "order": 1, "instruction": "Đập trứng vào bát, thêm hành lá thái nhỏ, nước mắm và tiêu rồi đánh đều nhẹ tay."},
+        {"id": "tch-s2", "order": 2, "instruction": "Làm nóng dầu trên chảo chống dính với lửa vừa, đổ trứng vào tráng đều mặt chảo."},
+        {"id": "tch-s3", "order": 3, "instruction": "Chiên đến khi mặt dưới vàng nhẹ và mặt trên se lại, gập đôi hoặc trở mặt thêm 1 phút rồi dọn ra đĩa."}
+      ],
+      "tips": [
+        "Không đánh trứng quá mạnh tay để tránh bọt khí làm trứng khô.",
+        "Giữ lửa vừa để trứng chín xốp mà không bị cháy cạnh."
+      ]
+    },
+    {
+      "id": "canh-trung-ca-chua",
+      "title": "Canh trứng cà chua",
+      "summary": "Canh mây mềm ấm bụng, nấu xong trong 15 phút.",
+      "category": "soup",
+      "difficulty": "easy",
+      "spiceLevel": "none",
+      "totalMinutes": 15,
+      "defaultServings": 3,
+      "editorialOrder": 6,
+      "source": "editorial-com-nha-v1",
+      "tags": ["soup", "less_sweet"],
+      "ingredients": [
+        {"id": "ctcc-1", "ingredientId": "ca-chua", "displayName": "Cà chua", "quantity": 2, "unit": "qua", "role": "main"},
+        {"id": "ctcc-2", "ingredientId": "trung-ga", "displayName": "Trứng gà", "quantity": 2, "unit": "qua", "role": "main"},
+        {"id": "ctcc-3", "ingredientId": "hanh-tim", "displayName": "Hành tím", "quantity": 1, "unit": "cu", "role": "required_seasoning"},
+        {"id": "ctcc-4", "ingredientId": "hanh-la", "displayName": "Hành lá", "quantity": 2, "unit": "nhanh", "role": "required_seasoning"},
+        {"id": "ctcc-5", "ingredientId": "dau-an", "displayName": "Dầu ăn", "quantity": 1, "unit": "thia-ca-phe", "role": "required_seasoning"},
+        {"id": "ctcc-6", "ingredientId": "nuoc", "displayName": "Nước", "quantity": 750, "unit": "ml", "role": "optional"},
+        {"id": "ctcc-7", "ingredientId": "muoi", "displayName": "Muối", "note": "Vừa đủ", "role": "to_taste"}
+      ],
+      "steps": [
+        {"id": "ctcc-s1", "order": 1, "instruction": "Rửa cà chua và cắt múi cau. Đập trứng ra bát và đánh tan; thái nhỏ hành lá, băm hành tím."},
+        {"id": "ctcc-s2", "order": 2, "instruction": "Phi thơm hành tím với dầu ăn, cho cà chua vào xào mềm khoảng 3 phút rồi thêm nước đun sôi."},
+        {"id": "ctcc-s3", "order": 3, "instruction": "Nêm muối vừa ăn, hạ lửa vừa và rót trứng từ từ theo vòng tròn kết hợp khuấy nhẹ tạo vân mây."},
+        {"id": "ctcc-s4", "order": 4, "instruction": "Rắc hành lá, tắt bếp và múc ra bát dùng nóng."}
+      ],
+      "tips": [
+        "Rót trứng khi nước sôi lăn tăn và khuấy một chiều để vân trứng tơi đẹp."
+      ]
+    },
+    {
+      "id": "dau-hu-hap-nam",
+      "title": "Đậu hũ hấp nấm hương",
+      "summary": "Thanh đạm, mềm mịn với đậu hũ trắng chưa chiên và nấm thơm.",
+      "category": "vegetable",
+      "difficulty": "easy",
+      "spiceLevel": "none",
+      "totalMinutes": 20,
+      "defaultServings": 2,
+      "editorialOrder": 7,
+      "source": "editorial-com-nha-v1",
+      "tags": ["vegetables", "less_sweet"],
+      "ingredients": [
+        {"id": "dhhn-1", "ingredientId": "dau-hu-trang", "displayName": "Đậu hũ trắng", "quantity": 2, "unit": "bia", "role": "main"},
+        {"id": "dhhn-2", "ingredientId": "nam-huong", "displayName": "Nấm hương", "quantity": 100, "unit": "g", "role": "main"},
+        {"id": "dhhn-3", "ingredientId": "hanh-la", "displayName": "Hành lá", "quantity": 2, "unit": "nhanh", "role": "required_seasoning"},
+        {"id": "dhhn-4", "ingredientId": "nuoc-tuong", "displayName": "Nước tương", "quantity": 1, "unit": "thia-canh", "role": "required_seasoning"},
+        {"id": "dhhn-5", "ingredientId": "dau-an", "displayName": "Dầu ăn", "quantity": 1, "unit": "thia-ca-phe", "role": "required_seasoning"}
+      ],
+      "steps": [
+        {"id": "dhhn-s1", "order": 1, "instruction": "Cắt đậu hũ trắng thành lát dày vừa ăn, xếp vào đĩa sâu lòng. Rửa nấm hương và thái lát mỏng."},
+        {"id": "dhhn-s2", "order": 2, "instruction": "Xếp nấm lên mặt đậu, rưới nước tương và dầu ăn, hấp cách thủy khoảng 10 phút."},
+        {"id": "dhhn-s3", "order": 3, "instruction": "Rắc hành lá thái nhỏ lên trên, hấp thêm 1 phút rồi lấy ra dùng nóng."}
+      ],
+      "tips": [
+        "Thấm bớt nước bề mặt đậu trước khi hấp giúp nước tương thấm đậm hơn."
+      ]
+    },
+    {
+      "id": "thit-ba-chi-rang-chay-canh",
+      "title": "Thịt ba chỉ rang cháy cạnh",
+      "summary": "Thơm lừng hành tím, hơi cay nhẹ, cực kỳ bắt cơm.",
+      "category": "main",
+      "difficulty": "easy",
+      "spiceLevel": "mild",
+      "totalMinutes": 25,
+      "defaultServings": 3,
+      "editorialOrder": 8,
+      "source": "editorial-com-nha-v1",
+      "tags": ["braised", "rich"],
+      "ingredients": [
+        {"id": "tbcr-1", "ingredientId": "thit-ba-chi", "displayName": "Thịt ba chỉ", "quantity": 350, "unit": "g", "role": "main"},
+        {"id": "tbcr-2", "ingredientId": "hanh-tim", "displayName": "Hành tím", "quantity": 2, "unit": "cu", "role": "required_seasoning"},
+        {"id": "tbcr-3", "ingredientId": "nuoc-mam", "displayName": "Nước mắm", "quantity": 1.5, "unit": "thia-canh", "role": "required_seasoning"},
+        {"id": "tbcr-4", "ingredientId": "duong", "displayName": "Đường", "quantity": 1, "unit": "thia-ca-phe", "role": "required_seasoning"},
+        {"id": "tbcr-5", "ingredientId": "ot-tuoi", "displayName": "Ớt tươi", "quantity": 1, "unit": "qua", "role": "required_seasoning"},
+        {"id": "tbcr-6", "ingredientId": "tieu", "displayName": "Tiêu", "note": "Vừa đủ", "role": "to_taste"}
+      ],
+      "steps": [
+        {"id": "tbcr-s1", "order": 1, "instruction": "Thái thịt ba chỉ miếng mỏng vừa ăn. Băm hành tím và thái lát ớt tươi."},
+        {"id": "tbcr-s2", "order": 2, "instruction": "Đảo thịt trên chảo nóng lửa vừa để thịt tiết bớt mỡ và xém vàng các cạnh."},
+        {"id": "tbcr-s3", "order": 3, "instruction": "Cho hành tím và ớt vào đảo thơm, nêm nước mắm và đường, đảo nhanh đến khi sốt sánh bám đều miếng thịt, rắc tiêu rồi tắt bếp."}
+      ],
+      "tips": [
+        "Chắt bớt phần mỡ tiết ra trước khi nêm nước mắm để món ăn không bị ngấy."
+      ]
+    },
+    {
+      "id": "goi-rau-muong-dau-phong",
+      "title": "Gỏi rau muống đậu phộng",
+      "summary": "Giòn mát, chua ngọt dịu với đậu phộng rang bùi thơm.",
+      "category": "vegetable",
+      "difficulty": "easy",
+      "spiceLevel": "mild",
+      "totalMinutes": 15,
+      "defaultServings": 2,
+      "editorialOrder": 9,
+      "source": "editorial-com-nha-v1",
+      "tags": ["vegetables"],
+      "ingredients": [
+        {"id": "grm-1", "ingredientId": "rau-muong", "displayName": "Rau muống", "quantity": 300, "unit": "g", "role": "main"},
+        {"id": "grm-2", "ingredientId": "dau-phong", "displayName": "Đậu phộng", "quantity": 30, "unit": "g", "role": "main"},
+        {"id": "grm-3", "ingredientId": "chanh", "displayName": "Chanh", "quantity": 1, "unit": "qua", "role": "required_seasoning"},
+        {"id": "grm-4", "ingredientId": "toi", "displayName": "Tỏi", "quantity": 2, "unit": "tep", "role": "required_seasoning"},
+        {"id": "grm-5", "ingredientId": "nuoc-mam", "displayName": "Nước mắm", "quantity": 1, "unit": "thia-canh", "role": "required_seasoning"},
+        {"id": "grm-6", "ingredientId": "duong", "displayName": "Đường", "quantity": 1, "unit": "thia-canh", "role": "required_seasoning"},
+        {"id": "grm-7", "ingredientId": "ot-tuoi", "displayName": "Ớt tươi", "quantity": 1, "unit": "qua", "role": "required_seasoning"}
+      ],
+      "steps": [
+        {"id": "grm-s1", "order": 1, "instruction": "Nhặt rau muống, chần nhanh qua nước sôi khoảng 30 giây rồi ngâm nước mát cho giòn, vớt ra để thật ráo."},
+        {"id": "grm-s2", "order": 2, "instruction": "Pha nước trộn từ nước cốt chanh, nước mắm, đường, tỏi và ớt băm đến khi tan đường."},
+        {"id": "grm-s3", "order": 3, "instruction": "Trộn đều rau muống với nước trộn ngay trước khi ăn, rắc đậu phộng rang giã dập lên trên."}
+      ],
+      "tips": [
+        "Rắc đậu phộng sau cùng để giữ độ giòn bùi."
+      ]
+    }
+  ],
+  "collections": [
+    {
+      "id": "com-nha-quen-thuoc",
+      "title": "Mâm cơm nhà quen thuộc",
+      "description": "Bốn món ăn mộc mạc từ căn bếp Việt.",
+      "recipeIds": ["thit-kho-trung", "canh-rau-ngot", "rau-muong", "dau-hu"],
+      "editorialOrder": 1
+    },
+    {
+      "id": "nhanh-gon-20-phut",
+      "title": "Nhanh gọn trong 20 phút",
+      "description": "Những món dễ chuẩn bị cho ngày bận rộn.",
+      "recipeIds": ["trung-chien-hanh", "rau-muong", "canh-trung-ca-chua", "canh-rau-ngot", "dau-hu"],
+      "editorialOrder": 2
+    }
+  ]
+}

@@ -1,0 +1,616 @@
+openapi: 3.1.0
+info:
+  title: Cơm Nhà Lá Cành API
+  version: 1.0.0
+  description: |
+    Backend Go cho ứng dụng Cơm Nhà Lá Cành (gợi ý món từ tủ lạnh, định lượng theo khẩu phần,
+    ước tính dinh dưỡng và trợ lý Bếp AI kiểm chứng bởi Go).
+servers:
+  - url: http://localhost:8080
+    description: Local development server
+
+paths:
+  /healthz:
+    get:
+      summary: Kiểm tra tình trạng dịch vụ
+      responses:
+        "200":
+          description: Dịch vụ sẵn sàng
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                required: [status]
+              example:
+                status: ok
+
+  /v1/ingredients:
+    get:
+      summary: Tìm kiếm nguyên liệu theo tên hoặc bí danh (không phân biệt dấu)
+      parameters:
+        - name: q
+          in: query
+          schema:
+            type: string
+          description: Từ khóa tìm kiếm tiếng Việt có hoặc không dấu
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        "200":
+          description: Danh sách nguyên liệu khớp từ khóa (có thể rỗng)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/IngredientItem"
+              examples:
+                dau_phu:
+                  summary: Phân biệt đậu hũ chưa chiên và đã chiên
+                  value:
+                    items:
+                      - id: dau-hu-chien
+                        name: Đậu hũ chiên
+                        state: fried
+                        stateLabel: Đã chiên
+                        category: protein
+                        defaultUnit: mieng
+                        supportedUnits: [mieng, g]
+                      - id: dau-hu-trang
+                        name: Đậu hũ trắng
+                        state: raw
+                        stateLabel: Chưa chiên
+                        category: protein
+                        defaultUnit: bia
+                        supportedUnits: [bia, mieng, g]
+                empty:
+                  summary: Không có kết quả
+                  value:
+                    items: []
+        "400":
+          $ref: "#/components/responses/InvalidInput"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /v1/recipes:
+    get:
+      summary: Danh sách tóm tắt công thức cho màn Khám phá
+      parameters:
+        - name: q
+          in: query
+          schema:
+            type: string
+        - name: category
+          in: query
+          schema:
+            type: string
+            enum: [all, main, soup, vegetable]
+        - name: maxMinutes
+          in: query
+          schema:
+            type: integer
+            minimum: 0
+        - name: ids
+          in: query
+          schema:
+            type: string
+          description: Danh sách recipe ID phân cách bằng dấu phẩy
+        - name: sort
+          in: query
+          schema:
+            type: string
+            enum: [editorial, quickest]
+            default: editorial
+        - name: cursor
+          in: query
+          schema:
+            type: string
+        - name: pageSize
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 20
+      responses:
+        "200":
+          description: Trang kết quả công thức
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RecipePage"
+        "400":
+          $ref: "#/components/responses/InvalidInput"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /v1/recipes/{id}:
+    get:
+      summary: Chi tiết công thức đã quy đổi theo số phần và ước tính dinh dưỡng
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: servings
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+      responses:
+        "200":
+          description: Công thức chi tiết và bảng dinh dưỡng
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RecipeDetail"
+        "400":
+          $ref: "#/components/responses/InvalidInput"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /v1/recommendations:
+    post:
+      summary: Gợi ý món ăn từ nguyên liệu trong tủ lạnh, số phần và khẩu vị
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RecommendationRequest"
+            example:
+              servings: 4
+              pantry:
+                - ingredientId: thit-ba-chi
+                  quantity: 300
+                  unit: g
+                - ingredientId: trung-ga
+                  quantity: 4
+                  unit: qua
+                - ingredientId: nuoc-dua
+                  quantity: 400
+                  unit: ml
+                - ingredientId: hanh-tim
+                  quantity: 2
+                  unit: cu
+                - ingredientId: nuoc-mam
+                  quantity: 2
+                  unit: thia-canh
+                - ingredientId: duong
+                  quantity: 1
+                  unit: thia-canh
+                - ingredientId: tieu
+              taste:
+                spiceLevel: mild
+                preferredTags: [braised]
+                avoided: [shrimp]
+      responses:
+        "200":
+          description: Kết quả phân nhóm cookNow, needCheck, needMore
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RecommendationResponse"
+        "400":
+          $ref: "#/components/responses/InvalidInput"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /v1/chat:
+    post:
+      summary: Hỏi đáp Bếp AI kèm kiểm chứng số liệu từ Go
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChatRequest"
+            example:
+              turnId: turn-1
+              recipeId: thit-kho-trung
+              servings: 4
+              message: Nếu giữ nguyên 300 g thịt thì nấu được 4 phần theo công thức này không?
+              pantry:
+                - ingredientId: thit-ba-chi
+                  quantity: 300
+                  unit: g
+                - ingredientId: trung-ga
+                  quantity: 4
+                  unit: qua
+      responses:
+        "200":
+          description: Phản hồi tiếng Việt kèm thẻ món hợp lệ và số liệu Go
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatResponse"
+        "400":
+          $ref: "#/components/responses/InvalidInput"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+        "504":
+          $ref: "#/components/responses/Timeout"
+
+components:
+  responses:
+    InvalidInput:
+      description: Dữ liệu đầu vào chưa hợp lệ
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+          example:
+            error:
+              code: INVALID_INPUT
+              message: Thông tin tủ lạnh hoặc bộ lọc chưa hợp lệ.
+              fieldErrors:
+                servings: Số phần phải từ 1 đến 50
+              retryable: false
+              requestId: 8f14e45fceea167a
+    NotFound:
+      description: Không tìm thấy tài nguyên
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+          example:
+            error:
+              code: NOT_FOUND
+              message: Món ăn không còn khả dụng.
+              retryable: false
+              requestId: 8f14e45fceea167a
+    RateLimited:
+      description: Vượt quá giới hạn tần suất yêu cầu
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+          example:
+            error:
+              code: RATE_LIMITED
+              message: Bạn thao tác hơi nhanh, vui lòng thử lại sau ít giây.
+              retryable: true
+              requestId: 8f14e45fceea167a
+    ServiceUnavailable:
+      description: Máy suy luận Bếp AI tạm gián đoạn
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+          example:
+            error:
+              code: SERVICE_UNAVAILABLE
+              message: Bếp AI tạm gián đoạn. Bạn vẫn có thể tìm món, xem cách nấu và macro bình thường.
+              retryable: true
+              requestId: 8f14e45fceea167a
+    Timeout:
+      description: Hết thời gian chờ phản hồi từ máy suy luận Bếp AI
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+          example:
+            error:
+              code: TIMEOUT
+              message: Bếp AI đang phản hồi chậm. Bạn vẫn có thể xem gợi ý món và dinh dưỡng, hoặc thử gửi lại.
+              retryable: true
+              requestId: 8f14e45fceea167a
+
+  schemas:
+    ErrorEnvelope:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message, retryable]
+          properties:
+            code:
+              type: string
+              enum: [INVALID_INPUT, UNAUTHENTICATED, FORBIDDEN, NOT_FOUND, CONFLICT, RATE_LIMITED, TIMEOUT, SERVICE_UNAVAILABLE, UNKNOWN]
+            message:
+              type: string
+            fieldErrors:
+              type: object
+              additionalProperties:
+                type: string
+            retryable:
+              type: boolean
+            requestId:
+              type: string
+
+    IngredientItem:
+      type: object
+      required: [id, name, state, stateLabel, category, defaultUnit, supportedUnits]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        state: { type: string }
+        stateLabel: { type: string }
+        category: { type: string }
+        defaultUnit: { type: string }
+        supportedUnits:
+          type: array
+          items: { type: string }
+        avoidTags:
+          type: array
+          items: { type: string }
+
+    RecipeSummary:
+      type: object
+      required: [id, title, category, defaultServings]
+      properties:
+        id: { type: string }
+        title: { type: string }
+        summary: { type: string }
+        category: { type: string }
+        difficulty: { type: string }
+        spiceLevel: { type: string }
+        totalMinutes: { type: [integer, "null"] }
+        defaultServings: { type: integer }
+        imageUrl: { type: [string, "null"] }
+        tags:
+          type: array
+          items: { type: string }
+        source: { type: string }
+
+    RecipePage:
+      type: object
+      required: [items, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/RecipeSummary"
+        nextCursor: { type: string }
+        total: { type: integer }
+
+    MacroMetrics:
+      type: object
+      required: [kcal, proteinG, carbsG, fatG]
+      properties:
+        kcal: { type: number }
+        proteinG: { type: number }
+        carbsG: { type: number }
+        fatG: { type: number }
+
+    NutritionEstimate:
+      type: object
+      required: [status, servings, assumptions]
+      properties:
+        status:
+          type: string
+          enum: [complete, partial, insufficient_data]
+        servings: { type: integer }
+        perServing:
+          $ref: "#/components/schemas/MacroMetrics"
+        total:
+          $ref: "#/components/schemas/MacroMetrics"
+        uncalculatedItems:
+          type: array
+          items: { type: string }
+        assumptions:
+          type: array
+          items: { type: string }
+        sources:
+          type: array
+          items:
+            type: object
+            properties:
+              code: { type: string }
+              name: { type: string }
+              version: { type: string }
+        message: { type: string }
+
+    RecipeDetail:
+      type: object
+      required: [id, title, defaultServings, selectedServings, ingredients, steps, nutrition]
+      properties:
+        id: { type: string }
+        title: { type: string }
+        summary: { type: string }
+        category: { type: string }
+        difficulty: { type: string }
+        spiceLevel: { type: string }
+        totalMinutes: { type: [integer, "null"] }
+        defaultServings: { type: integer }
+        selectedServings: { type: integer }
+        imageUrl: { type: [string, "null"] }
+        source: { type: string }
+        tags:
+          type: array
+          items: { type: string }
+        ingredients:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: string }
+              ingredientId: { type: string }
+              displayName: { type: string }
+              quantity: { type: [number, "null"] }
+              unit: { type: string }
+              displayUnit: { type: string }
+              note: { type: string }
+              formatted: { type: string }
+              role: { type: string }
+        steps:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: string }
+              order: { type: integer }
+              instruction: { type: string }
+              imageUrl: { type: [string, "null"] }
+        tips:
+          type: array
+          items: { type: string }
+        nutrition:
+          $ref: "#/components/schemas/NutritionEstimate"
+
+    PantryItem:
+      type: object
+      required: [ingredientId]
+      properties:
+        ingredientId: { type: string }
+        state: { type: string }
+        quantity: { type: [number, "null"] }
+        unit: { type: string }
+
+    TasteInput:
+      type: object
+      properties:
+        spiceLevel: { type: string }
+        preferredTags:
+          type: array
+          items: { type: string }
+        avoided:
+          type: array
+          items: { type: string }
+
+    RecommendationRequest:
+      type: object
+      properties:
+        servings: { type: integer, minimum: 1, maximum: 50, default: 2 }
+        maxMinutes: { type: [integer, "null"] }
+        category: { type: string }
+        pantry:
+          type: array
+          items:
+            $ref: "#/components/schemas/PantryItem"
+        taste:
+          $ref: "#/components/schemas/TasteInput"
+
+    RecipeMatch:
+      type: object
+      required: [recipe, group, servings, reason, missingItems, unknownItems]
+      properties:
+        recipe:
+          $ref: "#/components/schemas/RecipeSummary"
+        group:
+          type: string
+          enum: [cook_now, need_check, need_more]
+        servings: { type: integer }
+        reason: { type: string }
+        matchedMainCount: { type: integer }
+        totalMainCount: { type: integer }
+        missingItems:
+          type: array
+          items:
+            type: object
+            properties:
+              ingredientId: { type: string }
+              displayName: { type: string }
+              requiredQty: { type: [number, "null"] }
+              availableQty: { type: [number, "null"] }
+              missingQty: { type: [number, "null"] }
+              unit: { type: string }
+              displayUnit: { type: string }
+              note: { type: string }
+              formatted: { type: string }
+        unknownItems:
+          type: array
+          items:
+            type: object
+            properties:
+              ingredientId: { type: string }
+              displayName: { type: string }
+              requiredQty: { type: [number, "null"] }
+              unit: { type: string }
+              displayUnit: { type: string }
+              prompt: { type: string }
+        seasoningNotes:
+          type: array
+          items: { type: string }
+
+    RecommendationResponse:
+      type: object
+      required: [servings, emptyPantry, filteredOutAll, cookNow, needCheck, needMore]
+      properties:
+        servings: { type: integer }
+        emptyPantry: { type: boolean }
+        filteredOutAll: { type: boolean }
+        message: { type: string }
+        cookNow:
+          type: array
+          items:
+            $ref: "#/components/schemas/RecipeMatch"
+        needCheck:
+          type: array
+          items:
+            $ref: "#/components/schemas/RecipeMatch"
+        needMore:
+          type: array
+          items:
+            $ref: "#/components/schemas/RecipeMatch"
+        generalSuggestions:
+          type: array
+          items:
+            $ref: "#/components/schemas/RecipeSummary"
+
+    ChatRequest:
+      type: object
+      required: [message]
+      properties:
+        turnId: { type: string }
+        message: { type: string, maxLength: 500 }
+        recipeId: { type: string }
+        servings: { type: integer, minimum: 1, maximum: 50 }
+        pantry:
+          type: array
+          items:
+            $ref: "#/components/schemas/PantryItem"
+        taste:
+          $ref: "#/components/schemas/TasteInput"
+        history:
+          type: array
+          items:
+            type: object
+            properties:
+              role: { type: string, enum: [user, assistant] }
+              content: { type: string }
+
+    ChatResponse:
+      type: object
+      required: [turnId, reply, recipes]
+      properties:
+        turnId: { type: string }
+        reply: { type: string }
+        recipes:
+          type: array
+          items:
+            $ref: "#/components/schemas/RecipeSummary"
+        calculation:
+          type: object
+          properties:
+            recipeId: { type: string }
+            servings: { type: integer }
+            group: { type: string }
+            reason: { type: string }
+            missingItems: { type: array }
+            unknownItems: { type: array }
+            seasoningNotes:
+              type: array
+              items: { type: string }
+        nutrition:
+          $ref: "#/components/schemas/NutritionEstimate"

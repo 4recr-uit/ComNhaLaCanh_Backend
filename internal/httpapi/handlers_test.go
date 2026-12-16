@@ -1,0 +1,200 @@
+package httpapi
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"testing"
+
+	"comnhalacanh-backend/internal/catalog"
+	"comnhalacanh-backend/internal/chat"
+	"comnhalacanh-backend/internal/recommendation"
+)
+
+func setupTestServer(t *testing.T, chatClient chat.InferenceClient, ratePerMin int) http.Handler {
+	t.Helper()
+	seedPath := filepath.Join("..", "..", "data", "seed.json")
+	ds, err := catalog.LoadDatasetFromFile(seedPath)
+	if err != nil {
+		t.Fatalf("LoadDatasetFromFile: %v", err)
+	}
+	store, err := catalog.NewMemoryStore(ds)
+	if err != nil {
+		t.Fatalf("NewMemoryStore: %v", err)
+	}
+	return NewHandler(ServerConfig{
+		Store:      store,
+		ChatClient: chatClient,
+		RatePerMin: ratePerMin,
+		Logger:     slog.New(slog.NewTextHandler(io.Discard, nil)),
+	})
+}
+
+type failingChatClient struct {
+	err error
+}
+
+func (f failingChatClient) Generate(_ context.Context, _ chat.InferenceInput) (chat.ModelReply, error) {
+	return chat.ModelReply{}, f.err
+}
+
+func TestHTTPContracts_SuccessAndErrors(t *testing.T) {
+	handler := setupTestServer(t, nil, 0)
+
+	// 1. Health check + X-Request-Id header
+	req := httptest.NewRequest(http.MethodGet, "/healthz", nil)
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /healthz = %d", rec.Code)
+	}
+	if rec.Header().Get("X-Request-Id") == "" {
+		t.Fatalf("expected X-Request-Id header")
+	}
+
+	// 2. GET /v1/ingredients?q=dau%20phu
+	req = httptest.NewRequest(http.MethodGet, "/v1/ingredients?q=dau%20phu", nil)
+	rec = httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /v1/ingredients = %d", rec.Code)
+	}
+	var ingResp struct {
+		Items []ingredientItemDTO `json:"items"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &ingResp); err != nil || len(ingResp.Items) < 2 {
+		t.Fatalf("unexpected ingredients response: %s", rec.Body.String())
+	}
+
+	// 3. GET /v1/recipes/thit-kho-trung?servings=2
+	req = httptest.NewRequest(http.MethodGet, "/v1/recipes/thit-kho-trung?servings=2", nil)
+	rec = httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /v1/recipes/thit-kho-trung = %d: %s", rec.Code, rec.Body.String())
+	}
+	var detail recipeDetailDTO
+	if err := json.Unmarshal(rec.Body.Bytes(), &detail); err != nil {
+		t.Fatalf("decode detail: %v", err)
+	}
+	if detail.SelectedServings != 2 || *detail.Ingredients[0].Quantity != 250 {
+		t.Fatalf("expected 2 servings with 250 g pork belly, got %+v", detail)
+	}
+
+	// 4. GET /v1/recipes/missing -> 404 NOT_FOUND
+	req = httptest.NewRequest(http.MethodGet, "/v1/recipes/does-not-exist", nil)
+	rec = httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("expected 404, got %d", rec.Code)
+	}
+	var errEnv ErrorEnvelope
+	_ = json.Unmarshal(rec.Body.Bytes(), &errEnv)
+	if errEnv.Error.Code != CodeNotFound || errEnv.Error.RequestID == "" {
+		t.Fatalf("unexpected 404 envelope: %+v", errEnv)
+	}
+
+	// 5. POST /v1/recommendations with invalid servings -> 400 INVALID_INPUT
+	req = httptest.NewRequest(http.MethodPost, "/v1/recommendations", bytes.NewBufferString(`{"servings": 999}`))
+	rec = httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for servings=999, got %d", rec.Code)
+	}
+	_ = json.Unmarshal(rec.Body.Bytes(), &errEnv)
+	if errEnv.Error.Code != CodeInvalidInput || errEnv.Error.FieldErrors["servings"] == "" {
+		t.Fatalf("unexpected 400 envelope: %+v", errEnv)
+	}
+
+	// 6. POST /v1/recommendations success (4 servings vs 300 g pork)
+	body := `{
+		"servings": 4,
+		"pantry": [
+			{"ingredientId": "thit-ba-chi", "quantity": 300, "unit": "g"},
+			{"ingredientId": "trung-ga", "quantity": 4, "unit": "qua"},
+			{"ingredientId": "nuoc-dua", "quantity": 400, "unit": "ml"},
+			{"ingredientId": "hanh-tim", "quantity": 2, "unit": "cu"},
+			{"ingredientId": "nuoc-mam", "quantity": 2, "unit": "thia-canh"},
+			{"ingredientId": "duong", "quantity": 1, "unit": "thia-canh"},
+			{"ingredientId": "tieu"}
+		]
+	}`
+	req = httptest.NewRequest(http.MethodPost, "/v1/recommendations", bytes.NewBufferString(body))
+	rec = httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("POST /v1/recommendations = %d: %s", rec.Code, rec.Body.String())
+	}
+	var recResp recommendation.Response
+	_ = json.Unmarshal(rec.Body.Bytes(), &recResp)
+	if len(recResp.NeedMore) == 0 || recResp.NeedMore[0].Recipe.ID != "thit-kho-trung" {
+		t.Fatalf("expected thit-kho-trung in needMore, got %+v", recResp.NeedMore)
+	}
+
+	// 7. POST /v1/chat invalid empty message -> 400 INVALID_INPUT
+	req = httptest.NewRequest(http.MethodPost, "/v1/chat", bytes.NewBufferString(`{"turnId":"t1","message":"   "}`))
+	rec = httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for empty chat message, got %d", rec.Code)
+	}
+}
+
+func TestHTTPContracts_RateLimitAndChatFailures(t *testing.T) {
+	// Rate limiting -> 429 RATE_LIMITED
+	limited := setupTestServer(t, nil, 1)
+	req1 := httptest.NewRequest(http.MethodGet, "/healthz", nil)
+	req1.RemoteAddr = "192.0.2.10:1234"
+	rec1 := httptest.NewRecorder()
+	limited.ServeHTTP(rec1, req1)
+	if rec1.Code != http.StatusOK {
+		t.Fatalf("first request = %d", rec1.Code)
+	}
+
+	req2 := httptest.NewRequest(http.MethodGet, "/healthz", nil)
+	req2.RemoteAddr = "192.0.2.10:1234"
+	rec2 := httptest.NewRecorder()
+	limited.ServeHTTP(rec2, req2)
+	if rec2.Code != http.StatusTooManyRequests {
+		t.Fatalf("second request expected 429, got %d", rec2.Code)
+	}
+	var errEnv ErrorEnvelope
+	_ = json.Unmarshal(rec2.Body.Bytes(), &errEnv)
+	if errEnv.Error.Code != CodeRateLimited || !errEnv.Error.Retryable {
+		t.Fatalf("unexpected 429 envelope: %+v", errEnv)
+	}
+
+	// Chat timeout -> 504 TIMEOUT while recommendations remain healthy
+	timeoutHandler := setupTestServer(t, failingChatClient{err: chat.ErrInferenceTimeout}, 0)
+	reqT := httptest.NewRequest(http.MethodPost, "/v1/chat", bytes.NewBufferString(`{"turnId":"t1","message":"Hôm nay nấu gì?"}`))
+	recT := httptest.NewRecorder()
+	timeoutHandler.ServeHTTP(recT, reqT)
+	if recT.Code != http.StatusGatewayTimeout {
+		t.Fatalf("expected 504, got %d", recT.Code)
+	}
+	_ = json.Unmarshal(recT.Body.Bytes(), &errEnv)
+	if errEnv.Error.Code != CodeTimeout || !errEnv.Error.Retryable {
+		t.Fatalf("unexpected 504 envelope: %+v", errEnv)
+	}
+
+	// Chat unavailable -> 503 SERVICE_UNAVAILABLE while GET /v1/recipes still works
+	downHandler := setupTestServer(t, failingChatClient{err: chat.ErrInferenceUnavailable}, 0)
+	reqD := httptest.NewRequest(http.MethodPost, "/v1/chat", bytes.NewBufferString(`{"turnId":"t1","message":"Hôm nay nấu gì?"}`))
+	recD := httptest.NewRecorder()
+	downHandler.ServeHTTP(recD, reqD)
+	if recD.Code != http.StatusServiceUnavailable {
+		t.Fatalf("expected 503, got %d", recD.Code)
+	}
+
+	reqCatalog := httptest.NewRequest(http.MethodGet, "/v1/recipes", nil)
+	recCatalog := httptest.NewRecorder()
+	downHandler.ServeHTTP(recCatalog, reqCatalog)
+	if recCatalog.Code != http.StatusOK {
+		t.Fatalf("catalog must keep working when chat model is down, got %d", recCatalog.Code)
+	}
+}
