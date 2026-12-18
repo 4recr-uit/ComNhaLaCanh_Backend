@@ -35,10 +35,18 @@ WORKDIR /app
 COPY --from=builder --chown=root:root --chmod=0555 /out/api /app/api
 COPY --from=builder --chown=root:root --chmod=0555 /out/import /app/import
 COPY --from=builder --chown=root:root --chmod=0555 /out/migrate /app/migrate
-COPY --chown=root:root --chmod=0444 data/seed.json /app/data/seed.json
-COPY --chown=root:root --chmod=0444 migrations/*.sql /app/migrations/
+COPY --chown=root:root data/seed.json /app/data/seed.json
+COPY --chown=root:root migrations/*.sql /app/migrations/
+
+# Directories need search permission even when the files are read-only.
+RUN chown root:root /app /app/data /app/migrations && \
+    chmod 0555 /app /app/data /app/migrations && \
+    chmod 0444 /app/data/seed.json /app/migrations/*.sql
 
 USER 10001:10001
+
+# Fail the build if the runtime user cannot enumerate and open the assets.
+RUN cat /app/data/seed.json /app/migrations/*.sql > /dev/null
 
 EXPOSE 8080
 
