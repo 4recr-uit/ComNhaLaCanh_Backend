@@ -212,7 +212,7 @@ func TestHTTPContracts_RateLimitAndChatFailures(t *testing.T) {
 	}))
 	defer qwenMock.Close()
 
-	qwenClient := chat.NewQwenClient(qwenMock.URL, "", "Qwen/Qwen4-35B-A3B", 2*time.Second)
+	qwenClient := chat.NewQwenClient(qwenMock.URL, "", chat.DefaultQwenModel, 2*time.Second)
 	downHandler := setupTestServer(t, qwenClient, 0)
 	reqD := httptest.NewRequest(http.MethodPost, "/v1/chat", bytes.NewBufferString(`{"turnId":"t1","message":"Hôm nay nấu gì?"}`))
 	recD := httptest.NewRecorder()

@@ -15,7 +15,7 @@ Hệ thống backend được đóng gói thành **một Docker image duy nhất
 - `/app/import`: CLI nạp dữ liệu idempotent từ `data/seed.json` (hỗ trợ `-dry-run`, `-allow-overwrite`, bảo vệ dữ liệu đang có với `IMPORT_PROTECT_EXISTING=true`).
 - `/app/data/seed.json` và `/app/migrations/*.sql`: tài nguyên chỉ đọc bên trong image.
 
-**Lưu ý quan trọng**: Qwen (`Qwen4-35B-A3B`) chạy trên hạ tầng riêng bên ngoài. Docker image của backend **không** đóng gói model AI, GPU runtime hay `llama.cpp`; container `api` gọi Qwen qua HTTPS (`QWEN_BASE_URL`).
+**Lưu ý quan trọng**: Qwen (`Qwen3.8-Flash-Next`) chạy trên hạ tầng riêng bên ngoài. Docker image của backend **không** đóng gói model AI, GPU runtime hay `llama.cpp`; container `api` gọi Qwen qua HTTPS (`QWEN_BASE_URL`).
 
 ```text
 Internet (Android App)
@@ -83,11 +83,13 @@ Reverse Proxy / Cloud Ingress (Nginx / Caddy / Traefik / Cloudflare Tunnel)
 | `CHAT_MODE` | `local` | `local` (trả lời deterministic từ dữ liệu Go) hoặc `qwen` (gọi endpoint Qwen). |
 | `QWEN_BASE_URL` | rỗng | URL gốc của dịch vụ Qwen (ví dụ `https://qwen.example.com`). **Không** tự thêm `/v1` vì backend Go tự nối `/v1/chat/completions`. |
 | `QWEN_API_KEY` | rỗng | Bearer token gửi tới Qwen (không bao giờ được log). |
-| `QWEN_MODEL` | `Qwen/Qwen4-35B-A3B` | Tên model gửi trong request tới Qwen. |
+| `QWEN_MODEL` | `qwen3.8-flash-next` | Dùng cho `IQ3_XXS` và `IQ3_S`. Với `4B`, đặt `qwen3-4b-instruct-2507`. |
 | `QWEN_TIMEOUT_SECONDS` | `20` | Timeout gọi Qwen inference. |
 | `HTTP_WRITE_TIMEOUT_SECONDS` | `30` | WriteTimeout của Go HTTP server (tự nâng lên tối thiểu `QWEN_TIMEOUT_SECONDS + 10` nếu cần). |
 | `RATE_LIMIT_PER_MIN` | `120` | Giới hạn request/phút theo IP (`/healthz` và `/readyz` được miễn trừ). |
 | `DB_CONNECT_RETRIES` | `5` | Số lần thử kết nối lại PostgreSQL khi khởi động. |
+
+Khi đổi model, kiểm tra `QWEN_MODEL` trong shell và `.env.production`. Giá trị trong shell được ưu tiên. Tên phải khớp chính xác với `id` do `GET /v1/models` của gateway AI trả về khi xác thực bằng Bearer token. Sau khi cập nhật cấu hình, chạy lại `up -d api` với cùng tệp Compose và `--env-file` đã dùng khi triển khai.
 
 ### B. Biến dùng cho Docker Compose Interpolation (Host)
 
@@ -517,7 +519,7 @@ Thực hiện tuần tự từng bước dưới đây khi chuyển từ binary/
 - **`/readyz` trả `503 {"status":"not_ready"}`**: PostgreSQL chưa sẵn sàng hoặc chưa chạy `migrate up`. Kiểm tra `docker compose ... logs postgres` và `migrate status`.
 - **`database is in dirty state at version X`**: Lần migrate trước bị ngắt giữa chừng. Kiểm tra schema DB, xử lý phần dở, chạy `migrate force X`, rồi chạy `migrate up`.
 - **`Refusing import ... IMPORT_PROTECT_EXISTING=true`**: DB đã có dữ liệu. Nếu thực sự muốn cập nhật seed, chạy `import -allow-overwrite`.
-- **`/v1/chat` trả `504 TIMEOUT` hoặc `503 SERVICE_UNAVAILABLE`**: Kiểm tra `QWEN_BASE_URL` (không có `/v1` ở cuối), `QWEN_API_KEY`, outbound HTTPS từ mạng `app_egress`, và đảm bảo `HTTP_WRITE_TIMEOUT_SECONDS >= QWEN_TIMEOUT_SECONDS + 10`.
+- **`/v1/chat` trả `504 TIMEOUT` hoặc `503 SERVICE_UNAVAILABLE`**: Kiểm tra `QWEN_BASE_URL` (không có `/v1` ở cuối), `QWEN_MODEL`, `QWEN_API_KEY`, outbound HTTPS từ mạng `app_egress`, và đảm bảo `HTTP_WRITE_TIMEOUT_SECONDS >= QWEN_TIMEOUT_SECONDS + 10`.
 
 ---
 

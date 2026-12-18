@@ -38,7 +38,7 @@ func main() {
 	chatMode := strings.ToLower(envOrDefault("CHAT_MODE", "local"))
 	qwenBaseURL := strings.TrimSpace(os.Getenv("QWEN_BASE_URL"))
 	qwenAPIKey := strings.TrimSpace(os.Getenv("QWEN_API_KEY"))
-	qwenModel := envOrDefault("QWEN_MODEL", "Qwen/Qwen4-35B-A3B")
+	qwenModel := envOrDefault("QWEN_MODEL", chat.DefaultQwenModel)
 	qwenTimeoutSec := envIntOrDefault("QWEN_TIMEOUT_SECONDS", 20)
 	writeTimeoutSec := envIntOrDefault("HTTP_WRITE_TIMEOUT_SECONDS", 30)
 	if qwenTimeoutSec+10 > writeTimeoutSec {

@@ -79,7 +79,9 @@ docker compose up -d api
 go run ./cmd/import -file data/seed.json -dry-run
 ```
 
-## Kết nối máy suy luận Qwen4-35B-A3B
+## Kết nối máy suy luận Qwen3.8-Flash-Next
+
+Gateway dùng `qwen3.8-flash-next` cho `IQ3_XXS` và `IQ3_S`. Nếu máy AI chạy `4B`, đặt `QWEN_MODEL=qwen3-4b-instruct-2507`. Giá trị này phải khớp với `id` mà `GET /v1/models` trả về trên máy AI.
 
 Đặt biến môi trường sau (không đưa khóa thật vào Git):
 
@@ -87,7 +89,7 @@ go run ./cmd/import -file data/seed.json -dry-run
 $env:CHAT_MODE="qwen"
 $env:QWEN_BASE_URL="https://your-gpu-endpoint.example.com"
 $env:QWEN_API_KEY="your-token"
-$env:QWEN_MODEL="Qwen/Qwen4-35B-A3B"
+$env:QWEN_MODEL="qwen3.8-flash-next"
 $env:QWEN_TIMEOUT_SECONDS="20"
 ```
 
