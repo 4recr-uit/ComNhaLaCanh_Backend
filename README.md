@@ -1,5 +1,38 @@
 # Cơm Nhà Lá Cành · Backend Go
 
+## Nền tảng xác thực email — mốc 1 và 2
+
+Đã có hợp đồng 7 API auth trong `openapi.yaml`, schema PostgreSQL, migration runner,
+AuthStore (hồ sơ và credential), validation Unicode/email và Argon2id có giới hạn tài nguyên.
+Các handler đăng ký/đăng nhập, gửi email và cấp token thuộc mốc 3–4, **chưa được mở trên server**.
+Chi tiết: [kế hoạch](docs/AUTH_EMAIL_PLAN.md), [contract và fixture](contracts/README.md).
+
+Sau khi cấu hình `DATABASE_URL`, chạy migration trước khi dùng các bảng tài khoản:
+
+```powershell
+go run ./cmd/migrate
+```
+
+Lệnh dùng migration nhúng trong binary, transaction, advisory lock và checksum; hỗ trợ
+DB mới lẫn volume đã chạy schema catalog cũ. Không cần xóa volume. Chạy lại không tạo
+bảng trùng; sửa migration đã áp dụng sẽ bị từ chối. Schema auth không tự tạo tài khoản mẫu.
+
+Chạy kiểm thử tích hợp với **database dành riêng cho test**:
+
+```powershell
+$env:TEST_DATABASE_URL="postgres://auth_test:auth_test_local@127.0.0.1:15439/auth_test?sslmode=disable"
+go test -count=1 -v ./migrations ./internal/auth
+```
+
+Mỗi test tạo schema ngẫu nhiên và chỉ dọn schema đó; kiểm tra upgrade/idempotency,
+checksum, rollback và email trùng dưới concurrency. Không có `TEST_DATABASE_URL`
+thì các test PostgreSQL được ghi rõ là skipped.
+
+Validation hợp đồng: `python scripts/validate_auth_contract.py --android ../ComNhaLaCanh`
+sau khi cài `scripts/requirements-contract.txt`. Các giá trị TTL, chính sách mật khẩu
+và email được chốt trong `internal/auth/policy.go`; Argon2 dùng
+[golang.org/x/crypto/argon2](https://pkg.go.dev/golang.org/x/crypto/argon2).
+
 Backend Go phục vụ MVP từ tủ lạnh đến bữa ăn cho ứng dụng Android **Cơm Nhà Lá Cành**, bám sát các đặc tả trong `docs/FRIDGE_MVP_PLAN.md`, `docs/DATA_MODEL.md`, `docs/INTEGRATION_CONTRACTS.md` và `docs/SECURITY_AND_PRIVACY.md`.
 
 ## Kiến trúc & Thư mục

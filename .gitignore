@@ -9,6 +9,8 @@
 *.test
 *.out
 coverage.txt
+.venv-contract/
+__pycache__/
 
 # Environment & local secrets
 .env

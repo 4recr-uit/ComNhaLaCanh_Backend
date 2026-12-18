@@ -1,0 +1,144 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "name": "valid_unicode",
+      "displayName": "Nguyễn An",
+      "email": " An+Kitchen@Example.com ",
+      "password": "  bếp nhà của chúng ta  ",
+      "registerErrors": [],
+      "loginErrors": [],
+      "normalizedEmail": "an+kitchen@example.com"
+    },
+    {
+      "name": "old_login_password",
+      "displayName": "An",
+      "email": "an@example.com",
+      "password": "old",
+      "registerErrors": [
+        "password"
+      ],
+      "loginErrors": [],
+      "normalizedEmail": "an@example.com"
+    },
+    {
+      "name": "fourteen_emoji",
+      "displayName": "An",
+      "email": "an@example.com",
+      "password": "🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲",
+      "registerErrors": [
+        "password"
+      ],
+      "loginErrors": [],
+      "normalizedEmail": "an@example.com"
+    },
+    {
+      "name": "fifteen_emoji",
+      "displayName": "An",
+      "email": "an@example.com",
+      "password": "🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲",
+      "registerErrors": [],
+      "loginErrors": [],
+      "normalizedEmail": "an@example.com"
+    },
+    {
+      "name": "too_long",
+      "displayName": "An",
+      "email": "an@example.com",
+      "password": "🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲",
+      "registerErrors": [
+        "password"
+      ],
+      "loginErrors": [
+        "password"
+      ],
+      "normalizedEmail": "an@example.com"
+    },
+    {
+      "name": "non_ascii_email",
+      "displayName": "An",
+      "email": "ấn@example.com",
+      "password": "a sufficiently long password",
+      "registerErrors": [
+        "email"
+      ],
+      "loginErrors": [
+        "email"
+      ],
+      "normalizedEmail": "ấn@example.com"
+    },
+    {
+      "name": "dotted_local",
+      "displayName": "An",
+      "email": "a..b@example.com",
+      "password": "a sufficiently long password",
+      "registerErrors": [
+        "email"
+      ],
+      "loginErrors": [
+        "email"
+      ],
+      "normalizedEmail": "a..b@example.com"
+    },
+    {
+      "name": "bad_label",
+      "displayName": "An",
+      "email": "an@-example.com",
+      "password": "a sufficiently long password",
+      "registerErrors": [
+        "email"
+      ],
+      "loginErrors": [
+        "email"
+      ],
+      "normalizedEmail": "an@-example.com"
+    },
+    {
+      "name": "blank_and_control_name",
+      "displayName": "\t",
+      "email": "",
+      "password": "",
+      "registerErrors": [
+        "displayName",
+        "email",
+        "password"
+      ],
+      "loginErrors": [
+        "email",
+        "password"
+      ],
+      "normalizedEmail": ""
+    },
+    {
+      "name": "long_name",
+      "displayName": "🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲🍲",
+      "email": "an@example.com",
+      "password": "a sufficiently long password",
+      "registerErrors": [
+        "displayName"
+      ],
+      "loginErrors": [],
+      "normalizedEmail": "an@example.com"
+    },
+    {
+      "name": "control_name",
+      "displayName": "An\nBinh",
+      "email": "an@example.com",
+      "password": "a sufficiently long password",
+      "registerErrors": [
+        "displayName"
+      ],
+      "loginErrors": [],
+      "normalizedEmail": "an@example.com"
+    },
+    {
+      "name": "unicode_whitespace",
+      "displayName": " An ",
+      "email": "An@example.com ",
+      "password": "a sufficiently long password",
+      "registerErrors": [],
+      "loginErrors": [],
+      "normalizedEmail": "an@example.com"
+    }
+  ]
+}
