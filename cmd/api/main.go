@@ -3,6 +3,8 @@ package main
 import (
 	"context"
 	"errors"
+	"flag"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
@@ -14,23 +16,42 @@ import (
 
 	"comnhalacanh-backend/internal/catalog"
 	"comnhalacanh-backend/internal/chat"
+	"comnhalacanh-backend/internal/database"
 	"comnhalacanh-backend/internal/httpapi"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 func main() {
-	logger := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelInfo}))
+	healthcheck := flag.Bool("healthcheck", false, "Probe local HTTP health endpoint and exit")
+	healthcheckPath := flag.String("healthcheck-path", "/healthz", "Path used by -healthcheck probe")
+	flag.Parse()
 
 	port := envOrDefault("PORT", "8080")
+	if *healthcheck {
+		os.Exit(runHealthcheck(port, *healthcheckPath))
+	}
+
+	logger := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelInfo}))
+
 	seedFile := envOrDefault("SEED_FILE", "data/seed.json")
-	databaseURL := strings.TrimSpace(os.Getenv("DATABASE_URL"))
 	chatMode := strings.ToLower(envOrDefault("CHAT_MODE", "local"))
 	qwenBaseURL := strings.TrimSpace(os.Getenv("QWEN_BASE_URL"))
 	qwenAPIKey := strings.TrimSpace(os.Getenv("QWEN_API_KEY"))
 	qwenModel := envOrDefault("QWEN_MODEL", "Qwen/Qwen4-35B-A3B")
 	qwenTimeoutSec := envIntOrDefault("QWEN_TIMEOUT_SECONDS", 20)
+	writeTimeoutSec := envIntOrDefault("HTTP_WRITE_TIMEOUT_SECONDS", 30)
+	if qwenTimeoutSec+10 > writeTimeoutSec {
+		writeTimeoutSec = qwenTimeoutSec + 10
+	}
 	ratePerMin := envIntOrDefault("RATE_LIMIT_PER_MIN", 120)
+	dbRetries := envIntOrDefault("DB_CONNECT_RETRIES", 5)
+
+	dbCfg, err := database.ResolveConfig(os.Getenv)
+	if err != nil {
+		logger.Error("invalid storage configuration", "error", database.SafeError(err))
+		os.Exit(1)
+	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -40,21 +61,16 @@ func main() {
 		pool  *pgxpool.Pool
 	)
 
-	if databaseURL != "" {
-		var err error
-		pool, err = pgxpool.New(ctx, databaseURL)
+	if dbCfg.Mode == database.StoragePostgres {
+		pool, err = database.ConnectWithRetry(ctx, dbCfg.DSN, dbRetries, time.Second, logger)
 		if err != nil {
-			logger.Error("failed to connect to PostgreSQL", "error", err)
+			logger.Error("failed to connect to PostgreSQL", "source", dbCfg.Source, "error", database.SafeError(err))
 			os.Exit(1)
 		}
 		defer pool.Close()
 
-		if err := pool.Ping(ctx); err != nil {
-			logger.Error("failed to ping PostgreSQL", "error", err)
-			os.Exit(1)
-		}
 		store = catalog.NewPostgresStore(pool)
-		logger.Info("catalog storage initialized", "backend", "postgres")
+		logger.Info("catalog storage initialized", "backend", "postgres", "source", dbCfg.Source)
 	} else {
 		ds, err := catalog.LoadDatasetFromFile(seedFile)
 		if err != nil {
@@ -91,7 +107,7 @@ func main() {
 		Handler:           handler,
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
-		WriteTimeout:      30 * time.Second,
+		WriteTimeout:      time.Duration(writeTimeoutSec) * time.Second,
 		IdleTimeout:       60 * time.Second,
 	}
 
@@ -120,6 +136,22 @@ func main() {
 		}
 		logger.Info("server stopped cleanly")
 	}
+}
+
+func runHealthcheck(port, path string) int {
+	if !strings.HasPrefix(path, "/") {
+		path = "/" + path
+	}
+	client := &http.Client{Timeout: 3 * time.Second}
+	resp, err := client.Get(fmt.Sprintf("http://127.0.0.1:%s%s", port, path))
+	if err != nil {
+		return 1
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return 1
+	}
+	return 0
 }
 
 func envOrDefault(key, fallback string) string {

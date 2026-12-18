@@ -9,14 +9,14 @@ import (
 	"time"
 
 	"comnhalacanh-backend/internal/catalog"
-
-	"github.com/jackc/pgx/v5/pgxpool"
+	"comnhalacanh-backend/internal/database"
 )
 
 func main() {
-	filePath := flag.String("file", "data/seed.json", "Path to seed JSON dataset")
-	dsn := flag.String("dsn", strings.TrimSpace(os.Getenv("DATABASE_URL")), "PostgreSQL connection string (defaults to DATABASE_URL)")
+	filePath := flag.String("file", envOrDefault("SEED_FILE", "data/seed.json"), "Path to seed JSON dataset")
+	dsnFlag := flag.String("dsn", "", "PostgreSQL connection string (prefer DATABASE_URL or POSTGRES_* env vars)")
 	dryRun := flag.Bool("dry-run", false, "Validate dataset and verify idempotent in-memory upsert without writing to PostgreSQL")
+	allowOverwrite := flag.Bool("allow-overwrite", false, "Allow upserting seed data even when IMPORT_PROTECT_EXISTING=true and catalog tables are non-empty")
 	flag.Parse()
 
 	ds, err := catalog.LoadDatasetFromFile(*filePath)
@@ -47,27 +47,55 @@ func main() {
 		return
 	}
 
-	if *dsn == "" {
-		fmt.Fprintln(os.Stderr, "Missing PostgreSQL DSN: set DATABASE_URL or pass -dsn, or use -dry-run.")
+	dsn := strings.TrimSpace(*dsnFlag)
+	if dsn == "" {
+		dsn, _, err = database.ResolvePostgresDSN(os.Getenv)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "Database configuration error: %s\n", database.SafeError(err))
+			os.Exit(1)
+		}
+	}
+	if dsn == "" {
+		fmt.Fprintln(os.Stderr, "Missing PostgreSQL DSN: set DATABASE_URL or POSTGRES_* env vars, pass -dsn, or use -dry-run.")
 		os.Exit(1)
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
 	defer cancel()
 
-	pool, err := pgxpool.New(ctx, *dsn)
+	pool, err := database.ConnectWithRetry(ctx, dsn, 5, time.Second, nil)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "Connect PostgreSQL failed: %v\n", err)
+		fmt.Fprintf(os.Stderr, "Connect PostgreSQL failed: %s\n", database.SafeError(err))
 		os.Exit(1)
 	}
 	defer pool.Close()
 
 	store := catalog.NewPostgresStore(pool)
+
+	if strings.EqualFold(strings.TrimSpace(os.Getenv("IMPORT_PROTECT_EXISTING")), "true") && !*allowOverwrite {
+		ingCount, recCount, err := store.CountRecords(ctx)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "Check existing catalog failed: %s\n", database.SafeError(err))
+			os.Exit(1)
+		}
+		if ingCount > 0 || recCount > 0 {
+			fmt.Fprintf(os.Stderr, "Refusing import: database already contains %d ingredients and %d recipes while IMPORT_PROTECT_EXISTING=true. Re-run with -allow-overwrite to update existing records.\n", ingCount, recCount)
+			os.Exit(1)
+		}
+	}
+
 	if err := store.UpsertDataset(ctx, ds); err != nil {
-		fmt.Fprintf(os.Stderr, "Import failed: %v\n", err)
+		fmt.Fprintf(os.Stderr, "Import failed: %s\n", database.SafeError(err))
 		os.Exit(1)
 	}
 
 	fmt.Printf("Import OK: upserted %d ingredients, %d recipes, %d collections.\n",
 		len(ds.Ingredients), len(ds.Recipes), len(ds.Collections))
+}
+
+func envOrDefault(key, fallback string) string {
+	if v := strings.TrimSpace(os.Getenv(key)); v != "" {
+		return v
+	}
+	return fallback
 }

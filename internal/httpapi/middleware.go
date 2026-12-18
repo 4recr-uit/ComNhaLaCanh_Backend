@@ -151,8 +151,16 @@ func (rl *RateLimiter) Allow(key string) (bool, int) {
 	return false, waitSec
 }
 
+func isHealthEndpoint(path string) bool {
+	return path == "/healthz" || path == "/readyz"
+}
+
 func withRateLimit(rl *RateLimiter, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if isHealthEndpoint(r.URL.Path) {
+			next.ServeHTTP(w, r)
+			return
+		}
 		ip := clientIP(r)
 		if ok, retryAfter := rl.Allow(ip); !ok {
 			w.Header().Set("Retry-After", itoa(retryAfter))
@@ -169,6 +177,9 @@ func clientIP(r *http.Request) string {
 			return strings.TrimSpace(fwd[:idx])
 		}
 		return fwd
+	}
+	if realIP := strings.TrimSpace(r.Header.Get("X-Real-IP")); realIP != "" {
+		return realIP
 	}
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err == nil && host != "" {

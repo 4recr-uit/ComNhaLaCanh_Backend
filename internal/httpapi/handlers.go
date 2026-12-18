@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -8,6 +9,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"comnhalacanh-backend/internal/catalog"
 	"comnhalacanh-backend/internal/chat"
@@ -19,9 +21,10 @@ import (
 const maxBodyBytes = 1 << 20 // 1 MiB
 
 type Handlers struct {
-	store  catalog.Store
-	engine *recommendation.Engine
-	chat   *chat.Service
+	store      catalog.Store
+	engine     *recommendation.Engine
+	chat       *chat.Service
+	readyCheck func(ctx context.Context) error
 }
 
 func NewHandlers(store catalog.Store, engine *recommendation.Engine, chatSvc *chat.Service) *Handlers {
@@ -34,6 +37,18 @@ func NewHandlers(store catalog.Store, engine *recommendation.Engine, chatSvc *ch
 
 func (h *Handlers) Healthz(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+}
+
+func (h *Handlers) Readyz(w http.ResponseWriter, r *http.Request) {
+	if h.readyCheck != nil {
+		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+		defer cancel()
+		if err := h.readyCheck(ctx); err != nil {
+			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"status": "not_ready"})
+			return
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"status": "ready"})
 }
 
 type ingredientItemDTO struct {

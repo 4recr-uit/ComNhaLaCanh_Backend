@@ -1,0 +1,60 @@
+package migrate
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestLoadMigrations_RepoMigrations(t *testing.T) {
+	migrations, err := LoadMigrations(filepath.Join("..", "..", "migrations"))
+	if err != nil {
+		t.Fatalf("LoadMigrations: %v", err)
+	}
+	if len(migrations) != 1 {
+		t.Fatalf("expected 1 migration, got %d", len(migrations))
+	}
+	m := migrations[0]
+	if m.Version != 1 || m.Name != "init_schema" {
+		t.Fatalf("unexpected migration metadata: %+v", m)
+	}
+	if !strings.Contains(m.UpSQL, "CREATE TABLE IF NOT EXISTS ingredients") {
+		t.Fatalf("unexpected UpSQL contents")
+	}
+	if !strings.Contains(m.DownSQL, "DROP TABLE IF EXISTS ingredients") {
+		t.Fatalf("unexpected DownSQL contents")
+	}
+}
+
+func TestLoadMigrations_ValidationErrors(t *testing.T) {
+	t.Run("empty dir", func(t *testing.T) {
+		dir := t.TempDir()
+		if _, err := LoadMigrations(dir); err == nil {
+			t.Fatal("expected error for empty migrations dir")
+		}
+	})
+
+	t.Run("missing up file", func(t *testing.T) {
+		dir := t.TempDir()
+		if err := os.WriteFile(filepath.Join(dir, "000001_init.down.sql"), []byte("DROP TABLE foo;"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := LoadMigrations(dir); err == nil {
+			t.Fatal("expected error when .up.sql is missing")
+		}
+	})
+
+	t.Run("duplicate version up file", func(t *testing.T) {
+		dir := t.TempDir()
+		if err := os.WriteFile(filepath.Join(dir, "000001_a.up.sql"), []byte("SELECT 1;"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "000001_b.up.sql"), []byte("SELECT 2;"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := LoadMigrations(dir); err == nil {
+			t.Fatal("expected error for duplicate version")
+		}
+	})
+}

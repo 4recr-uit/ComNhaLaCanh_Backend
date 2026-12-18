@@ -1,0 +1,65 @@
+# Version control & editor directories
+.git
+.gitignore
+.gitattributes
+.github
+.idea
+.vscode
+
+# Local binaries & build outputs
+bin/
+dist/
+build/
+*.exe
+*.dll
+*.so
+*.dylib
+
+# Tests, coverage & logs
+*.test
+*.out
+coverage.txt
+coverage.html
+*.log
+logs/
+
+# Environment & secrets (never bake into image)
+.env
+.env.*
+
+# Keys & certificates
+*.pem
+*.key
+*.crt
+*.p12
+*.pfx
+id_rsa*
+id_ed25519*
+
+# Temporary & OS files
+*.tmp
+*.bak
+*~
+tmp/
+temp/
+.DS_Store
+Thumbs.db
+
+# Database backups & local data dirs
+*.dump
+*.backup
+*.sql.gz
+backups/
+pgdata/
+
+# Docs, Compose & host helper files not needed at runtime/build
+README.md
+DEPLOYMENT.md
+Makefile
+docker-compose*.yml
+scripts/
+openapi.yaml
+
+# Explicitly keep runtime assets required by Dockerfile
+!data/seed.json
+!migrations/*.sql

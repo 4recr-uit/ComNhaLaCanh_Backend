@@ -1,21 +1,81 @@
 services:
-  postgres:
-    image: postgres:16-alpine
-    container_name: comnhalacanh-postgres
+  api:
+    image: ${IMAGE_NAME:-comnhalacanh-backend}:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    user: "10001:10001"
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=16m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 15s
     environment:
-      POSTGRES_USER: comnhalacanh
-      POSTGRES_PASSWORD: comnhalacanh_dev_password
-      POSTGRES_DB: comnhalacanh
-    ports:
-      - "5432:5432"
-    volumes:
-      - pgdata:/var/lib/postgresql/data
-      - ./migrations/000001_init_schema.up.sql:/docker-entrypoint-initdb.d/000001_init_schema.up.sql:ro
+      PORT: ${PORT:-8080}
+      SEED_FILE: ${SEED_FILE:-data/seed.json}
+      CHAT_MODE: ${CHAT_MODE:-local}
+      QWEN_BASE_URL: ${QWEN_BASE_URL:-}
+      QWEN_API_KEY: ${QWEN_API_KEY:-}
+      QWEN_MODEL: ${QWEN_MODEL:-Qwen/Qwen4-35B-A3B}
+      QWEN_TIMEOUT_SECONDS: ${QWEN_TIMEOUT_SECONDS:-20}
+      HTTP_WRITE_TIMEOUT_SECONDS: ${HTTP_WRITE_TIMEOUT_SECONDS:-30}
+      RATE_LIMIT_PER_MIN: ${RATE_LIMIT_PER_MIN:-120}
+      DB_CONNECT_RETRIES: ${DB_CONNECT_RETRIES:-5}
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U comnhalacanh -d comnhalacanh"]
-      interval: 5s
+      test: ["CMD", "/app/api", "-healthcheck"]
+      interval: 15s
       timeout: 5s
-      retries: 10
+      retries: 3
+      start_period: 10s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
 
-volumes:
-  pgdata:
+  migrate:
+    image: ${IMAGE_NAME:-comnhalacanh-backend}:${IMAGE_TAG:-latest}
+    profiles:
+      - tools
+    restart: "no"
+    user: "10001:10001"
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=16m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    entrypoint: ["/app/migrate"]
+    command: ["up"]
+    environment:
+      MIGRATIONS_DIR: /app/migrations
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  import:
+    image: ${IMAGE_NAME:-comnhalacanh-backend}:${IMAGE_TAG:-latest}
+    profiles:
+      - tools
+    restart: "no"
+    user: "10001:10001"
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=16m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    entrypoint: ["/app/import"]
+    command: ["-file", "data/seed.json"]
+    environment:
+      SEED_FILE: ${SEED_FILE:-data/seed.json}
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

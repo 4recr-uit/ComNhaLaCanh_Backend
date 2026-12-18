@@ -5,14 +5,35 @@
 *.so
 *.dylib
 
-# Test / coverage
+# Test / coverage / logs
 *.test
 *.out
 coverage.txt
+coverage.html
+*.log
+logs/
 
 # Environment & local secrets
 .env
-.env.local
+.env.*
+!.env.example
+!.env.production.example
+
+# Keys & certificates
+*.pem
+*.key
+*.crt
+*.p12
+*.pfx
+id_rsa*
+id_ed25519*
+
+# Database backups & local volume data
+*.dump
+*.backup
+*.sql.gz
+backups/
+pgdata/
 
 # IDE / OS
 .vscode/

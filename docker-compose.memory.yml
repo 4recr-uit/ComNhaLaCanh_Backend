@@ -1,0 +1,13 @@
+# Explicit MemoryStore demo mode (no PostgreSQL container).
+# Usage:
+#   docker compose -f docker-compose.yml -f docker-compose.memory.yml up -d
+services:
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "${API_BIND_ADDRESS:-127.0.0.1}:${API_HOST_PORT:-8080}:${PORT:-8080}"
+    environment:
+      STORAGE_MODE: "memory"
+      DATABASE_URL: ""

@@ -6,8 +6,9 @@ Backend Go phục vụ MVP từ tủ lạnh đến bữa ăn cho ứng dụng An
 
 ```text
 cmd/
-  api/main.go          # HTTP API server (/healthz, /v1/*)
+  api/main.go          # HTTP API server (/healthz, /readyz, /v1/*)
   import/main.go       # CLI kiểm tra và nạp dữ liệu idempotent từ data/seed.json
+  migrate/main.go      # CLI quản lý schema PostgreSQL có version (schema_migrations)
 data/
   seed.json            # Bộ dữ liệu chuẩn (23 nguyên liệu, 9 món Việt, 2 bộ sưu tập)
 migrations/
@@ -16,11 +17,16 @@ migrations/
 internal/
   textnorm/            # Chuẩn hóa tiếng Việt không dấu (đ -> d) khớp Android
   units/               # Quy đổi đơn vị khối lượng, thể tích và theo từng nguyên liệu
+  database/            # Phân giải STORAGE_MODE, build DSN an toàn & retry kết nối
+  migrate/             # Runner chạy migration up/version/status/baseline/force/down
   catalog/             # Store interface, MemoryStore và PostgresStore (pgx/v5)
   recommendation/      # Đối sánh tủ lạnh, phân nhóm Nấu ngay / Cần kiểm tra / Cần bổ sung
   nutrition/           # Tính kcal và macro (đạm, carb, chất béo) mỗi phần và cả món
   chat/                # Điều phối Bếp AI (local grounded hoặc Qwen endpoint) và hậu kiểm Go
   httpapi/             # Router net/http, middleware bảo mật, rate-limit và contract tests
+Dockerfile             # Multi-stage Docker build (non-root alpine:3.25)
+docker-compose*.yml    # Cấu hình Docker Compose cho Dev, Prod (internal/external DB) & MemoryStore
+DEPLOYMENT.md          # Tài liệu triển khai, migration, backup, rollback & chuyển đổi lên Docker
 openapi.yaml           # Hợp đồng OpenAPI 3.1 đầy đủ ví dụ thành công & lỗi
 ```
 
@@ -34,15 +40,32 @@ go run ./cmd/api
 
 Server mặc định lắng nghe tại `http://localhost:8080`.
 
-## Chạy cùng PostgreSQL
+## Chạy cùng PostgreSQL & Docker
 
-1. Khởi động PostgreSQL (schema trong `migrations/000001_init_schema.up.sql` tự động chạy qua `docker-compose.yml`):
+Xem hướng dẫn triển khai production đầy đủ tại [DEPLOYMENT.md](DEPLOYMENT.md).
+
+### Chạy nhanh toàn bộ bằng Docker Compose (Development)
+
+```powershell
+Copy-Item .env.example .env
+docker compose build
+docker compose up -d postgres
+docker compose run --rm migrate up
+docker compose run --rm import
+docker compose up -d api
+.\scripts\smoke-test.ps1
+```
+
+### Chạy Go trực tiếp trên máy local kết nối PostgreSQL trong Docker
+
+1. Khởi động PostgreSQL trong Docker:
    ```powershell
-   docker compose up -d
+   docker compose up -d postgres
    ```
-2. Nạp dữ liệu mẫu idempotent vào PostgreSQL:
+2. Chạy migration và nạp dữ liệu mẫu idempotent:
    ```powershell
-   $env:DATABASE_URL="postgres://comnhalacanh:comnhalacanh_dev_password@localhost:5432/comnhalacanh?sslmode=disable"
+   $env:DATABASE_URL="postgres://comnhalacanh:comnhalacanh_dev_password@127.0.0.1:5432/comnhalacanh?sslmode=disable"
+   go run ./cmd/migrate up
    go run ./cmd/import -file data/seed.json
    ```
 3. Chạy API server:
@@ -103,4 +126,5 @@ go vet ./...
 go test -v ./...
 go build -o bin/api.exe ./cmd/api
 go build -o bin/import.exe ./cmd/import
+go build -o bin/migrate.exe ./cmd/migrate
 ```

@@ -1,0 +1,81 @@
+# Development override (automatically loaded when running `docker compose` without `-f`).
+# Not used in production when `-f docker-compose.yml -f docker-compose.prod*.yml` is specified.
+services:
+  api:
+    image: ${IMAGE_NAME:-comnhalacanh-backend}:${IMAGE_TAG:-dev}
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "${API_BIND_ADDRESS:-127.0.0.1}:${API_HOST_PORT:-8080}:${PORT:-8080}"
+    environment:
+      STORAGE_MODE: ${STORAGE_MODE:-postgres}
+      DATABASE_URL: ${DATABASE_URL:-}
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: "5432"
+      POSTGRES_USER: ${POSTGRES_USER:-comnhalacanh}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-comnhalacanh_dev_password}
+      POSTGRES_DB: ${POSTGRES_DB:-comnhalacanh}
+      POSTGRES_SSLMODE: ${POSTGRES_SSLMODE:-disable}
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  migrate:
+    image: ${IMAGE_NAME:-comnhalacanh-backend}:${IMAGE_TAG:-dev}
+    build:
+      context: .
+      dockerfile: Dockerfile
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-}
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: "5432"
+      POSTGRES_USER: ${POSTGRES_USER:-comnhalacanh}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-comnhalacanh_dev_password}
+      POSTGRES_DB: ${POSTGRES_DB:-comnhalacanh}
+      POSTGRES_SSLMODE: ${POSTGRES_SSLMODE:-disable}
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  import:
+    image: ${IMAGE_NAME:-comnhalacanh-backend}:${IMAGE_TAG:-dev}
+    build:
+      context: .
+      dockerfile: Dockerfile
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-}
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: "5432"
+      POSTGRES_USER: ${POSTGRES_USER:-comnhalacanh}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-comnhalacanh_dev_password}
+      POSTGRES_DB: ${POSTGRES_DB:-comnhalacanh}
+      POSTGRES_SSLMODE: ${POSTGRES_SSLMODE:-disable}
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-comnhalacanh}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-comnhalacanh_dev_password}
+      POSTGRES_DB: ${POSTGRES_DB:-comnhalacanh}
+    ports:
+      - "${POSTGRES_BIND_ADDRESS:-127.0.0.1}:${POSTGRES_HOST_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  pgdata:
