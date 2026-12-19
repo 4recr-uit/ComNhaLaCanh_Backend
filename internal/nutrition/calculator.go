@@ -53,14 +53,14 @@ func Calculate(rec catalog.Recipe, ingMap map[string]catalog.Ingredient, serving
 	scale := float64(servings) / float64(rec.DefaultServings)
 
 	var (
-		totalKcal         float64
-		totalProtein      float64
-		totalCarbs        float64
-		totalFat          float64
-		uncalculated      []string
-		missingMain       bool
-		sourceSet         = make(map[string]SourceAttribution)
-		assumptions       = defaultAssumptions()
+		totalKcal    float64
+		totalProtein float64
+		totalCarbs   float64
+		totalFat     float64
+		uncalculated []string
+		missingMain  bool
+		sourceSet    = make(map[string]SourceAttribution)
+		assumptions  = defaultAssumptions()
 	)
 
 	for _, line := range rec.Ingredients {

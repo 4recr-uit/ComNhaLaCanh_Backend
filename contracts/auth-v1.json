@@ -1,0 +1,136 @@
+{
+  "version": 1,
+  "description": "Synthetic shared fixtures; canonical copy is backend/contracts/auth-v1.json.",
+  "cases": [
+    {
+      "operation": "register",
+      "method": "POST",
+      "path": "/v1/auth/register",
+      "status": 202,
+      "requestSchema": "RegisterRequest",
+      "responseSchema": "RegistrationResponse",
+      "request": {
+        "displayName": "Nguyễn An",
+        "email": "An+Kitchen@example.com",
+        "password": "  bếp nhà của chúng ta  "
+      },
+      "response": {
+        "registrationId": "c6a960bd-3c6e-4a93-9001-b9c056d57829",
+        "expiresIn": 600,
+        "resendAfter": 60,
+        "message": "Kiểm tra email để tiếp tục."
+      }
+    },
+    {
+      "operation": "verify",
+      "method": "POST",
+      "path": "/v1/auth/verify-email",
+      "status": 200,
+      "requestSchema": "VerifyEmailRequest",
+      "responseSchema": "VerificationResponse",
+      "request": {
+        "registrationId": "c6a960bd-3c6e-4a93-9001-b9c056d57829",
+        "code": "012345"
+      },
+      "response": {
+        "status": "verified"
+      }
+    },
+    {
+      "operation": "resend",
+      "method": "POST",
+      "path": "/v1/auth/resend-verification",
+      "status": 202,
+      "requestSchema": "ResendVerificationRequest",
+      "responseSchema": "ResendVerificationResponse",
+      "request": {
+        "registrationId": "c6a960bd-3c6e-4a93-9001-b9c056d57829"
+      },
+      "response": {
+        "expiresIn": 600,
+        "resendAfter": 60
+      }
+    },
+    {
+      "operation": "login",
+      "method": "POST",
+      "path": "/v1/auth/login",
+      "status": 200,
+      "requestSchema": "LoginRequest",
+      "responseSchema": "LoginResponse",
+      "request": {
+        "email": "An+Kitchen@example.com",
+        "password": "  bếp nhà của chúng ta  "
+      },
+      "response": {
+        "user": {
+          "id": "c6a960bd-3c6e-4a93-9001-b9c056d57829",
+          "displayName": "Nguyễn An",
+          "email": "An+Kitchen@example.com",
+          "emailVerified": true
+        },
+        "tokenType": "Bearer",
+        "accessToken": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "expiresIn": 900,
+        "refreshToken": "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",
+        "refreshExpiresAt": "2027-01-17T00:00:00Z"
+      }
+    },
+    {
+      "operation": "refresh",
+      "method": "POST",
+      "path": "/v1/auth/refresh",
+      "status": 200,
+      "requestSchema": "RefreshRequest",
+      "responseSchema": "TokenResponse",
+      "request": {
+        "refreshToken": "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"
+      },
+      "response": {
+        "tokenType": "Bearer",
+        "accessToken": "CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC",
+        "expiresIn": 900,
+        "refreshToken": "DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD",
+        "refreshExpiresAt": "2027-01-17T00:00:00Z"
+      }
+    },
+    {
+      "operation": "logout",
+      "method": "POST",
+      "path": "/v1/auth/logout",
+      "status": 204,
+      "requestSchema": "RefreshRequest",
+      "request": {
+        "refreshToken": "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"
+      }
+    },
+    {
+      "operation": "me",
+      "method": "GET",
+      "path": "/v1/me",
+      "status": 200,
+      "responseSchema": "AuthUser",
+      "response": {
+        "id": "c6a960bd-3c6e-4a93-9001-b9c056d57829",
+        "displayName": "Nguyễn An",
+        "email": "An+Kitchen@example.com",
+        "emailVerified": true
+      }
+    },
+    {
+      "operation": "login_invalid",
+      "method": "POST",
+      "path": "/v1/auth/login",
+      "status": 401,
+      "responseSchema": "ErrorEnvelope",
+      "response": {
+        "error": {
+          "code": "UNAUTHENTICATED",
+          "message": "Email hoặc mật khẩu không đúng.",
+          "retryable": false,
+          "requestId": "contract-test"
+        }
+      }
+    }
+  ]
+}

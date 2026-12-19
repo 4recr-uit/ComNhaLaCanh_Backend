@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Cơm Nhà Lá Cành API
-  version: 1.0.0
+  version: 1.1.0
   description: |
     Backend Go cho ứng dụng Cơm Nhà Lá Cành (gợi ý món từ tủ lạnh, định lượng theo khẩu phần,
     ước tính dinh dưỡng và trợ lý Bếp AI kiểm chứng bởi Go).
@@ -10,6 +10,183 @@ servers:
     description: Local development server
 
 paths:
+  /v1/auth/register:
+    post:
+      operationId: registerEmail
+      tags: [Auth]
+      x-implementation-status: planned-milestone-3
+      summary: Đăng ký email và yêu cầu mã xác minh
+      description: >-
+        Hợp đồng đã chốt; handler được triển khai ở mốc 3. Không tạo user trước khi xác minh.
+        Email ASCII được trim và so sánh không phân biệt hoa/thường; giữ nguyên dấu chấm và +tag.
+        Mật khẩu đếm Unicode code point, không trim. Email đã dùng nhận cùng dạng response trung tính.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RegisterRequest' }
+      responses:
+        '202':
+          description: Yêu cầu được tiếp nhận; không tiết lộ email đã tồn tại
+          headers:
+            Cache-Control: { schema: { type: string, const: no-store } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RegistrationResponse' }
+        '400': { $ref: '#/components/responses/AuthInvalidInput' }
+        '429': { $ref: '#/components/responses/AuthRateLimited' }
+        '503': { $ref: '#/components/responses/AuthUnavailable' }
+        '500': { $ref: '#/components/responses/AuthInternalError' }
+
+  /v1/auth/verify-email:
+    post:
+      operationId: verifyEmail
+      tags: [Auth]
+      x-implementation-status: planned-milestone-3
+      summary: Xác minh email, tạo tài khoản và trở về đăng nhập
+      description: Mã có hiệu lực 600 giây, tối đa 5 lần thử. Không cấp token ở bước này.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/VerifyEmailRequest' }
+      responses:
+        '200':
+          description: Email đã xác minh; retry đúng mã đã hoàn tất trong TTL không tạo user mới
+          headers:
+            Cache-Control: { schema: { type: string, const: no-store } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/VerificationResponse' }
+        '400': { $ref: '#/components/responses/AuthInvalidInput' }
+        '429': { $ref: '#/components/responses/AuthRateLimited' }
+        '503': { $ref: '#/components/responses/AuthUnavailable' }
+        '500': { $ref: '#/components/responses/AuthInternalError' }
+
+  /v1/auth/resend-verification:
+    post:
+      operationId: resendVerification
+      tags: [Auth]
+      x-implementation-status: planned-milestone-3
+      summary: Gửi mã mới, vô hiệu mã cũ; cooldown tối thiểu 60 giây
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ResendVerificationRequest' }
+      responses:
+        '202':
+          description: Yêu cầu gửi lại được tiếp nhận
+          headers:
+            Cache-Control: { schema: { type: string, const: no-store } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ResendVerificationResponse' }
+        '400': { $ref: '#/components/responses/AuthInvalidInput' }
+        '429': { $ref: '#/components/responses/AuthRateLimited' }
+        '503': { $ref: '#/components/responses/AuthUnavailable' }
+        '500': { $ref: '#/components/responses/AuthInternalError' }
+
+  /v1/auth/login:
+    post:
+      operationId: loginEmail
+      tags: [Auth]
+      x-implementation-status: planned-milestone-4
+      summary: Đăng nhập bằng email và mật khẩu
+      description: >-
+        Email không tồn tại và mật khẩu sai trả cùng lỗi 401. Chỉ trả trạng thái tài khoản
+        bị vô hiệu sau khi credential đúng. Mọi response auth cần Cache-Control no-store.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LoginRequest' }
+      responses:
+        '200':
+          description: Phiên mới; access token 900 giây, phiên hết hạn tuyệt đối sau 30 ngày
+          headers:
+            Cache-Control: { schema: { type: string, const: no-store } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LoginResponse' }
+        '400': { $ref: '#/components/responses/AuthInvalidInput' }
+        '401': { $ref: '#/components/responses/AuthUnauthenticated' }
+        '403': { $ref: '#/components/responses/AuthForbidden' }
+        '429': { $ref: '#/components/responses/AuthRateLimited' }
+        '503': { $ref: '#/components/responses/AuthUnavailable' }
+        '500': { $ref: '#/components/responses/AuthInternalError' }
+
+  /v1/auth/refresh:
+    post:
+      operationId: refreshSession
+      tags: [Auth]
+      x-implementation-status: planned-milestone-4
+      summary: Quay vòng refresh token trong cùng phiên
+      description: >-
+        Không gia hạn thời điểm hết hạn tuyệt đối của phiên. Dùng lại token đã tiêu thụ
+        sẽ thu hồi phiên; client không tự retry khi response bị mất hoặc tạo refresh đồng thời.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RefreshRequest' }
+      responses:
+        '200':
+          description: Cặp token mới
+          headers:
+            Cache-Control: { schema: { type: string, const: no-store } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TokenResponse' }
+        '400': { $ref: '#/components/responses/AuthInvalidInput' }
+        '401': { $ref: '#/components/responses/AuthUnauthenticated' }
+        '403': { $ref: '#/components/responses/AuthForbidden' }
+        '429': { $ref: '#/components/responses/AuthRateLimited' }
+        '503': { $ref: '#/components/responses/AuthUnavailable' }
+        '500': { $ref: '#/components/responses/AuthInternalError' }
+
+  /v1/auth/logout:
+    post:
+      operationId: logoutSession
+      tags: [Auth]
+      x-implementation-status: planned-milestone-4
+      summary: Thu hồi phiên bằng refresh token, không cần access token còn hạn
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RefreshRequest' }
+      responses:
+        '204':
+          description: Phiên đã thu hồi hoặc token không còn hiệu lực
+          headers:
+            Cache-Control: { schema: { type: string, const: no-store } }
+        '400': { $ref: '#/components/responses/AuthInvalidInput' }
+        '429': { $ref: '#/components/responses/AuthRateLimited' }
+        '503': { $ref: '#/components/responses/AuthUnavailable' }
+        '500': { $ref: '#/components/responses/AuthInternalError' }
+
+  /v1/me:
+    get:
+      operationId: getCurrentUser
+      tags: [Auth]
+      x-implementation-status: planned-milestone-4
+      summary: Hồ sơ của phiên hiện tại
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Thông tin công khai của tài khoản
+          headers:
+            Cache-Control: { schema: { type: string, const: no-store } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthUser' }
+        '401': { $ref: '#/components/responses/AuthUnauthenticated' }
+        '403': { $ref: '#/components/responses/AuthForbidden' }
+        '429': { $ref: '#/components/responses/AuthRateLimited' }
+        '503': { $ref: '#/components/responses/AuthUnavailable' }
+        '500': { $ref: '#/components/responses/AuthInternalError' }
+
   /healthz:
     get:
       summary: Kiểm tra tình trạng dịch vụ (liveness)
@@ -280,7 +457,46 @@ paths:
           $ref: "#/components/responses/Timeout"
 
 components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: opaque
   responses:
+    AuthInvalidInput:
+      description: Dữ liệu không hợp lệ hoặc mã xác minh sai/hết hạn
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    AuthUnauthenticated:
+      description: Email hoặc mật khẩu không đúng; hoặc phiên không hợp lệ
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+          example:
+            error: { code: UNAUTHENTICATED, message: 'Email hoặc mật khẩu không đúng.', retryable: false }
+    AuthForbidden:
+      description: Tài khoản đã xác thực bị vô hiệu hóa
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    AuthRateLimited:
+      description: Thử lại sau số giây trong Retry-After
+      headers:
+        Retry-After: { schema: { type: integer, minimum: 1 } }
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    AuthUnavailable:
+      description: Dịch vụ tài khoản, database hoặc email tạm thời không khả dụng
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    AuthInternalError:
+      description: Lỗi nội bộ; không tiết lộ dữ liệu tài khoản, SQL hoặc stack trace
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
     InvalidInput:
       description: Dữ liệu đầu vào chưa hợp lệ
       content:
@@ -345,6 +561,90 @@ components:
               requestId: 8f14e45fceea167a
 
   schemas:
+    AuthEmail:
+      type: string
+      minLength: 3
+      maxLength: 254
+      description: Email ASCII sau trim; local part tối đa 64, domain label tối đa 63; không chuẩn hóa dấu chấm/+tag
+      examples: [an@example.com]
+    RegisterRequest:
+      type: object
+      additionalProperties: false
+      required: [displayName, email, password]
+      properties:
+        displayName: { type: string, minLength: 1, maxLength: 100, description: 'Sau trim, không chứa ký tự điều khiển' }
+        email: { $ref: '#/components/schemas/AuthEmail' }
+        password: { type: string, minLength: 15, maxLength: 128, writeOnly: true, description: 'Đếm Unicode code point; không trim hoặc normalize' }
+    LoginRequest:
+      type: object
+      additionalProperties: false
+      required: [email, password]
+      properties:
+        email: { $ref: '#/components/schemas/AuthEmail' }
+        password: { type: string, minLength: 1, maxLength: 128, writeOnly: true }
+    VerifyEmailRequest:
+      type: object
+      additionalProperties: false
+      required: [registrationId, code]
+      properties:
+        registrationId: { type: string, format: uuid }
+        code: { type: string, pattern: '^[0-9]{6}$', writeOnly: true }
+    ResendVerificationRequest:
+      type: object
+      additionalProperties: false
+      required: [registrationId]
+      properties:
+        registrationId: { type: string, format: uuid }
+    RefreshRequest:
+      type: object
+      additionalProperties: false
+      required: [refreshToken]
+      properties:
+        refreshToken: { type: string, pattern: '^[A-Za-z0-9_-]{43}$', writeOnly: true }
+    RegistrationResponse:
+      type: object
+      required: [registrationId, expiresIn, resendAfter, message]
+      properties:
+        registrationId: { type: string, format: uuid }
+        expiresIn: { type: integer, minimum: 1, examples: [600] }
+        resendAfter: { type: integer, minimum: 0, examples: [60] }
+        message: { type: string }
+    ResendVerificationResponse:
+      type: object
+      required: [expiresIn, resendAfter]
+      properties:
+        expiresIn: { type: integer, minimum: 1 }
+        resendAfter: { type: integer, minimum: 0 }
+    VerificationResponse:
+      type: object
+      required: [status]
+      properties:
+        status: { type: string, const: verified }
+    AuthUser:
+      type: object
+      required: [id, displayName, email, emailVerified]
+      properties:
+        id: { type: string, format: uuid }
+        displayName: { type: string, minLength: 1, maxLength: 100 }
+        email: { $ref: '#/components/schemas/AuthEmail' }
+        emailVerified: { type: boolean }
+    TokenResponse:
+      type: object
+      required: [tokenType, accessToken, expiresIn, refreshToken, refreshExpiresAt]
+      properties:
+        tokenType: { type: string, const: Bearer }
+        accessToken: { type: string, pattern: '^[A-Za-z0-9_-]{43}$' }
+        expiresIn: { type: integer, minimum: 1, maximum: 900 }
+        refreshToken: { type: string, pattern: '^[A-Za-z0-9_-]{43}$' }
+        refreshExpiresAt: { type: string, format: date-time }
+    LoginResponse:
+      allOf:
+        - $ref: '#/components/schemas/TokenResponse'
+        - type: object
+          required: [user]
+          properties:
+            user: { $ref: '#/components/schemas/AuthUser' }
+
     ErrorEnvelope:
       type: object
       required: [error]

@@ -82,13 +82,13 @@ type RecipeMatch struct {
 
 // Response groups recommendations and communicates empty-pantry or over-filtered states.
 type Response struct {
-	Servings           int                   `json:"servings"`
-	EmptyPantry        bool                  `json:"emptyPantry"`
-	FilteredOutAll     bool                  `json:"filteredOutAll"`
-	Message            string                `json:"message,omitempty"`
-	CookNow            []RecipeMatch         `json:"cookNow"`
-	NeedCheck          []RecipeMatch         `json:"needCheck"`
-	NeedMore           []RecipeMatch         `json:"needMore"`
+	Servings           int                     `json:"servings"`
+	EmptyPantry        bool                    `json:"emptyPantry"`
+	FilteredOutAll     bool                    `json:"filteredOutAll"`
+	Message            string                  `json:"message,omitempty"`
+	CookNow            []RecipeMatch           `json:"cookNow"`
+	NeedCheck          []RecipeMatch           `json:"needCheck"`
+	NeedMore           []RecipeMatch           `json:"needMore"`
 	GeneralSuggestions []catalog.RecipeSummary `json:"generalSuggestions,omitempty"`
 }
 

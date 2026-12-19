@@ -11,7 +11,7 @@ Public domain hiện tại: `https://api.hdatuan.dev` (cổng nội bộ mặc �
 Hệ thống backend được đóng gói thành **một Docker image duy nhất** (`alpine:3.25`, non-root UID `10001`, không chứa Go compiler hay `.env`) gồm 3 binary tĩnh (`CGO_ENABLED=0`) và dữ liệu cần thiết:
 
 - `/app/api`: HTTP API server (lắng nghe cổng `8080`, hỗ trợ `-healthcheck`, nhận `SIGTERM` để graceful shutdown).
-- `/app/migrate`: CLI quản lý schema PostgreSQL có version (`schema_migrations`, advisory lock, hỗ trợ `up`, `version`, `status`, `baseline`, `force`, `down`).
+- `/app/migrate`: CLI quản lý schema PostgreSQL có version (`schema_migrations`, advisory lock, hỗ trợ `up`, `version`, `status`, `baseline`, `adopt-legacy`, `force` cho legacy dirty, `down`).
 - `/app/import`: CLI nạp dữ liệu idempotent từ `data/seed.json` (hỗ trợ `-dry-run`, `-allow-overwrite`, bảo vệ dữ liệu đang có với `IMPORT_PROTECT_EXISTING=true`).
 - `/app/data/seed.json` và `/app/migrations/*.sql`: tài nguyên chỉ đọc bên trong image.
 
@@ -97,6 +97,7 @@ Khi đổi model, kiểm tra `QWEN_MODEL` trong shell và `.env.production`. Gi�
 |---|---|---|
 | `IMAGE_NAME` | `comnhalacanh-backend` | Tên Docker image (ví dụ `ghcr.io/org/comnhalacanh-backend`). |
 | `IMAGE_TAG` | `latest` / `dev` | Tag version của image (ví dụ `v1.0.0` hoặc Git SHA). |
+| `BACKEND_IMAGE_REF` | Rỗng | Tham chiếu image đầy đủ do script deploy đặt, ví dụ `ghcr.io/4recr-uit/comnhalacanh_backend@sha256:<digest>`. Khi có giá trị, Compose dùng nó cho `api`, `migrate` và `import`. |
 | `API_BIND_ADDRESS` | `127.0.0.1` | IP host bind cổng API. Giữ `127.0.0.1` khi đứng sau reverse proxy trên host. |
 | `API_HOST_PORT` | `8080` | Cổng host ánh xạ vào container `8080`. |
 | `POSTGRES_BIND_ADDRESS` / `POSTGRES_HOST_PORT` | `127.0.0.1` / `5432` | Chỉ dùng trong Development (`docker-compose.override.yml`). |
@@ -239,6 +240,24 @@ Trên server production chỉ cần đặt `IMAGE_NAME=ghcr.io/<org>/comnhalacan
 
 ---
 
+### Deploy production bằng GitHub Actions
+
+- [Backend CI](.github/workflows/backend-ci.yml) kiểm tra pull request vào `main` hoặc `develop` và các commit được push vào `develop`.
+- [Backend CD](.github/workflows/backend-cd.yml) chạy khi có push vào `main` hoặc khi được chạy thủ công từ `main`. Workflow gọi lại Backend CI để kiểm tra commit sẽ phát hành.
+- Job `publish` gắn tag commit SHA trên GHCR và chuyển digest do Buildx trả về cho job `deploy`. Job deploy SSH tới server và chạy [scripts/deploy.sh](scripts/deploy.sh) từ chính commit đang phát hành.
+
+1. Trên server, dùng thư mục của project Compose đang chạy và cập nhật `docker-compose.yml` để hỗ trợ `BACKEND_IMAGE_REF`. Giữ `.env.production` và bộ file Compose production trong thư mục này. User deploy cần Bash, `flock`, Docker Compose v2 và quyền ghi tệp khóa tại đó. Nếu chạy PostgreSQL trong Compose, khởi động service `postgres` trước lần deploy đầu. Nếu package GHCR là private, đăng nhập `ghcr.io` bằng chính user deploy với token có quyền đọc package.
+2. Trong GitHub environment `production`, đặt `DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_SSH_KEY` và `DEPLOY_KNOWN_HOSTS`. Dùng địa chỉ SSH của server và lấy host key trực tiếp từ server. Nếu thư mục Compose khác `/opt/comnhalacanh-backend`, chạy `pwd -P` tại thư mục đó và dùng kết quả làm environment variable `DEPLOY_DIR`. Với PostgreSQL bên ngoài, đặt `DEPLOY_DB_MODE=external`. Mặc định là `internal`. Workflow build image trên runner Linux x86-64.
+3. Khi server đã sẵn sàng, đặt repository variable `DEPLOY_ENABLED=true`, rồi chọn **Actions → Backend CD → Run workflow** và chọn nhánh `main`. Lượt deploy thành công kiểm tra `/healthz` và `/readyz` qua `api.hdatuan.dev` rồi ghi image digest vào phần tổng kết trên GitHub Actions.
+
+Để rollback riêng API, chạy lệnh sau trong thư mục Compose trên server với digest từ lượt deploy thành công trước đó và bản script đã được kiểm tra. Nếu dùng PostgreSQL bên ngoài, chạy với `DEPLOY_DB_MODE=external`. Kiểm tra schema hiện tại tương thích với API cũ trước khi rollback.
+
+```bash
+bash /path/to/scripts/deploy.sh ghcr.io/4recr-uit/comnhalacanh_backend@sha256:<digest> rollback-api
+```
+
+---
+
 ## 13. Deploy Image lên Cloud Container Platform
 
 Trên các nền tảng PaaS/Container (Cloud Run, Fly.io, Railway, Render, ECS, App Platform...):
@@ -314,36 +333,56 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.
 
 ## 16. Baseline và Migration Database đã tồn tại
 
-### Trường hợp database đã được tạo trước đó bằng `docker-entrypoint-initdb.d`
-Database đã có 7 bảng (`ingredients`, `ingredient_unit_conversions`, `nutrition_profiles`, `recipes`, `recipe_ingredients`, `cooking_steps`, `collections`) nhưng **chưa** có bảng `schema_migrations`.
+CLI đọc SQL từ đĩa nhưng dùng cùng engine với SQL nhúng trong test. Lịch sử chuẩn là
+`schema_migrations(version, name, checksum, applied_at)`, một hàng mỗi migration.
+Checksum chuẩn hóa CRLF/LF; không sửa SQL đã áp dụng. Engine lấy cả hai advisory lock
+của các runner cũ và dùng một transaction cho SQL cùng lịch sử. Dừng job migration cũ
+trước chuyển đổi; sau đó chỉ dùng binary mới.
 
-> **Cảnh báo**: Không chạy đồng thời `docker-entrypoint-initdb.d` và `migrate up` trên cùng volume cũ trước khi baseline; trong `docker-compose.yml` mới, mount `docker-entrypoint-initdb.d` đã được gỡ bỏ để tránh xung đột.
+`migrate status` và `version` không ghi DB. Status hiển thị `format=checksum`,
+`format=legacy` hoặc chưa khởi tạo; kiểm tra checksum nếu có lịch sử chuẩn.
 
-Quy trình baseline an toàn:
-1. **Sao lưu database trước** (xem Mục 20).
-2. Kiểm tra trạng thái hiện tại:
-   ```bash
-   docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.production run --rm migrate status
-   ```
-3. Thực hiện baseline lên version `1` (lệnh tự kiểm tra đủ 7 bảng cốt lõi và từ chối nếu đã có bản ghi trong `schema_migrations`):
-   ```bash
-   docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.production run --rm migrate baseline 1
-   ```
-4. Xác nhận kết quả (`version=1 dirty=false`):
-   ```bash
-   docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.production run --rm migrate version
-   ```
-5. Từ các phiên bản schema sau (`000002_*.up.sql`), chỉ cần chạy `migrate up`.
+### DB mới hoặc catalog cũ chưa có lịch sử
 
-### Xử lý khi migration gặp lỗi (`dirty=true`)
-Nếu một migration lỗi giữa chừng, runner dừng ngay và đánh dấu `dirty=true` (không tự động chạy `down` hay tự `force`):
-1. Đọc log lỗi của `migrate up`.
-2. Kiểm tra schema thực tế trong PostgreSQL (`\dt`, `\d+ <bảng>`), sửa phần thay đổi dở dang hoặc khôi phục từ backup.
-3. Chỉ sau khi schema khớp trạng thái sạch của version `N`, chạy thủ công:
-   ```bash
-   docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.production run --rm migrate force <N>
-   ```
-4. Chạy lại `migrate up`.
+- DB mới: chạy `migrate up`, sau đó import seed.
+- Catalog được Docker init tạo: sao lưu, đối chiếu migration 1 rồi chạy `baseline 1`
+  và `up`. Baseline chỉ nhận version 1, yêu cầu đủ bảng catalog và chưa có bảng auth.
+  `up` cũng hỗ trợ catalog cũ vì migration 1 idempotent; giữ nguyên dữ liệu catalog.
+- DB mốc 1–2 đã có lịch sử checksum: chạy `up` trực tiếp.
+
+### DB từ runner Docker cũ (`version/dirty`)
+
+Runner cũ không lưu checksum nên không thể chứng minh SQL lịch sử khớp repo. Sao lưu
+và đối chiếu schema/SQL đã triển khai với migration 1 và 2 trong image trước khi chuyển.
+Engine chỉ kiểm tra tập bảng hiện diện, không thay thế kiểm tra cột, constraint và index
+của người vận hành.
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.production run --rm migrate status
+docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.production run --rm migrate adopt-legacy
+docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.production run --rm migrate up
+```
+
+`adopt-legacy` nhận lịch sử sạch version 0 (bảng rỗng), 1 hoặc 2 với tập bảng phù hợp.
+Nó chỉ chuyển metadata sang checksum trong transaction, không chạy lại SQL và không
+sửa dữ liệu ứng dụng. Version lạ, nhiều hàng legacy hoặc bảng thiếu/dở dang bị từ chối.
+`up` không âm thầm chuyển đổi legacy.
+
+### Phục hồi lỗi
+
+Engine mới rollback DDL và lịch sử nếu migration lỗi: sửa SQL **chưa áp dụng** rồi chạy
+`up` lại. Không dùng `force` để bỏ qua checksum.
+
+Chỉ DB legacy `dirty=true` mới hỗ trợ force: trước tiên kiểm tra và sửa schema hoặc
+khôi phục backup về đúng trạng thái version N, sau đó xác nhận:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.production run --rm migrate -confirm-destructive force <N>
+```
+
+Lệnh không sửa schema, chỉ ghi nhận trạng thái đã sửa và chuyển lịch sử sang checksum.
+N chỉ nhận 0/1/2; N=0 yêu cầu chưa có bảng catalog/auth. Force bị từ chối với lịch sử
+checksum hoặc legacy sạch. Nếu trạng thái không rõ ràng, khôi phục backup đã kiểm chứng.
 
 ---
 
@@ -517,7 +556,7 @@ Thực hiện tuần tự từng bước dưới đây khi chuyển từ binary/
 
 - **`STORAGE_MODE=postgres requires DATABASE_URL or POSTGRES_*`**: Thiếu biến DB trong `.env.production`. Kiểm tra lại tên biến hoặc cờ `--env-file .env.production`.
 - **`/readyz` trả `503 {"status":"not_ready"}`**: PostgreSQL chưa sẵn sàng hoặc chưa chạy `migrate up`. Kiểm tra `docker compose ... logs postgres` và `migrate status`.
-- **`database is in dirty state at version X`**: Lần migrate trước bị ngắt giữa chừng. Kiểm tra schema DB, xử lý phần dở, chạy `migrate force X`, rồi chạy `migrate up`.
+- **`database is in dirty state at version X`**: Lần migrate trước bị ngắt giữa chừng. Chỉ áp dụng cho legacy: kiểm tra/sửa schema rồi dùng `migrate -confirm-destructive force N` theo Mục 16; không tự lấy X làm N.
 - **`Refusing import ... IMPORT_PROTECT_EXISTING=true`**: DB đã có dữ liệu. Nếu thực sự muốn cập nhật seed, chạy `import -allow-overwrite`.
 - **`/v1/chat` trả `504 TIMEOUT` hoặc `503 SERVICE_UNAVAILABLE`**: Kiểm tra `QWEN_BASE_URL` (không có `/v1` ở cuối), `QWEN_MODEL`, `QWEN_API_KEY`, outbound HTTPS từ mạng `app_egress`, và đảm bảo `HTTP_WRITE_TIMEOUT_SECONDS >= QWEN_TIMEOUT_SECONDS + 10`.
 
