@@ -1,0 +1,13 @@
+# Optional overlay to attach the API container to a shared Docker reverse-proxy network
+# (e.g., Nginx Proxy Manager, Caddy, Traefik, or cloudflared running in Docker).
+# Usage:
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.proxy-net.yml --env-file .env.production up -d
+services:
+  api:
+    networks:
+      - proxy_net
+
+networks:
+  proxy_net:
+    external: true
+    name: ${PROXY_NETWORK:-reverse_proxy}

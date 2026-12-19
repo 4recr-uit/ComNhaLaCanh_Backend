@@ -47,7 +47,10 @@ type InferenceClient interface {
 	Generate(ctx context.Context, input InferenceInput) (ModelReply, error)
 }
 
-// QwenClient calls an OpenAI-compatible inference server hosting Qwen4-35B-A3B.
+// DefaultQwenModel is the gateway alias for the IQ3_XXS and IQ3_S profiles.
+const DefaultQwenModel = "qwen3.8-flash-next"
+
+// QwenClient calls an OpenAI-compatible Qwen inference server.
 // Credentials and user prompts are never logged.
 type QwenClient struct {
 	baseURL    string
@@ -60,7 +63,7 @@ type QwenClient struct {
 // NewQwenClient constructs a QwenClient targeting baseURL.
 func NewQwenClient(baseURL, apiKey, model string, timeout time.Duration) *QwenClient {
 	if model == "" {
-		model = "Qwen/Qwen4-35B-A3B"
+		model = DefaultQwenModel
 	}
 	if timeout <= 0 {
 		timeout = 20 * time.Second

@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -36,6 +37,19 @@ func NewMemoryStore(ds Dataset) (*MemoryStore, error) {
 		return nil, err
 	}
 	return s, nil
+}
+
+// CheckReady verifies that the in-memory catalog has been populated.
+func (s *MemoryStore) CheckReady(_ context.Context) error {
+	if s == nil {
+		return errors.New("memory store not initialized")
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if len(s.ingredients) == 0 || len(s.recipes) == 0 {
+		return errors.New("memory catalog is empty")
+	}
+	return nil
 }
 
 // UpsertDataset validates and idempotently replaces/adds catalog records without duplicating entries.

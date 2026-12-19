@@ -4,12 +4,14 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"comnhalacanh-backend/internal/catalog"
 	"comnhalacanh-backend/internal/chat"
@@ -135,6 +137,15 @@ func TestHTTPContracts_SuccessAndErrors(t *testing.T) {
 	if len(recResp.NeedMore) == 0 || recResp.NeedMore[0].Recipe.ID != "thit-kho-trung" {
 		t.Fatalf("expected thit-kho-trung in needMore, got %+v", recResp.NeedMore)
 	}
+	foundPorkMissing200 := false
+	for _, miss := range recResp.NeedMore[0].MissingItems {
+		if miss.IngredientID == "thit-ba-chi" && miss.MissingQty != nil && *miss.MissingQty == 200 && miss.Unit == "g" {
+			foundPorkMissing200 = true
+		}
+	}
+	if !foundPorkMissing200 {
+		t.Fatalf("expected thit-ba-chi missing 200 g, got %+v", recResp.NeedMore[0].MissingItems)
+	}
 
 	// 7. POST /v1/chat invalid empty message -> 400 INVALID_INPUT
 	req = httptest.NewRequest(http.MethodPost, "/v1/chat", bytes.NewBufferString(`{"turnId":"t1","message":"   "}`))
@@ -146,9 +157,22 @@ func TestHTTPContracts_SuccessAndErrors(t *testing.T) {
 }
 
 func TestHTTPContracts_RateLimitAndChatFailures(t *testing.T) {
-	// Rate limiting -> 429 RATE_LIMITED
+	// Health endpoints must not be rate-limited or consume user quota.
 	limited := setupTestServer(t, nil, 1)
-	req1 := httptest.NewRequest(http.MethodGet, "/healthz", nil)
+	for i := 0; i < 3; i++ {
+		for _, path := range []string{"/healthz", "/readyz"} {
+			reqH := httptest.NewRequest(http.MethodGet, path, nil)
+			reqH.RemoteAddr = "192.0.2.10:1234"
+			recH := httptest.NewRecorder()
+			limited.ServeHTTP(recH, reqH)
+			if recH.Code != http.StatusOK {
+				t.Fatalf("health probe %s attempt %d = %d, want 200", path, i+1, recH.Code)
+			}
+		}
+	}
+
+	// Rate limiting -> 429 RATE_LIMITED on API endpoints
+	req1 := httptest.NewRequest(http.MethodGet, "/v1/ingredients?q=thit", nil)
 	req1.RemoteAddr = "192.0.2.10:1234"
 	rec1 := httptest.NewRecorder()
 	limited.ServeHTTP(rec1, req1)
@@ -156,7 +180,7 @@ func TestHTTPContracts_RateLimitAndChatFailures(t *testing.T) {
 		t.Fatalf("first request = %d", rec1.Code)
 	}
 
-	req2 := httptest.NewRequest(http.MethodGet, "/healthz", nil)
+	req2 := httptest.NewRequest(http.MethodGet, "/v1/ingredients?q=thit", nil)
 	req2.RemoteAddr = "192.0.2.10:1234"
 	rec2 := httptest.NewRecorder()
 	limited.ServeHTTP(rec2, req2)
@@ -182,8 +206,14 @@ func TestHTTPContracts_RateLimitAndChatFailures(t *testing.T) {
 		t.Fatalf("unexpected 504 envelope: %+v", errEnv)
 	}
 
-	// Chat unavailable -> 503 SERVICE_UNAVAILABLE while GET /v1/recipes still works
-	downHandler := setupTestServer(t, failingChatClient{err: chat.ErrInferenceUnavailable}, 0)
+	// Chat unavailable via mock Qwen HTTP 503 -> 503 SERVICE_UNAVAILABLE while GET /v1/recipes still works
+	qwenMock := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusServiceUnavailable)
+	}))
+	defer qwenMock.Close()
+
+	qwenClient := chat.NewQwenClient(qwenMock.URL, "", chat.DefaultQwenModel, 2*time.Second)
+	downHandler := setupTestServer(t, qwenClient, 0)
 	reqD := httptest.NewRequest(http.MethodPost, "/v1/chat", bytes.NewBufferString(`{"turnId":"t1","message":"Hôm nay nấu gì?"}`))
 	recD := httptest.NewRecorder()
 	downHandler.ServeHTTP(recD, reqD)
@@ -196,5 +226,45 @@ func TestHTTPContracts_RateLimitAndChatFailures(t *testing.T) {
 	downHandler.ServeHTTP(recCatalog, reqCatalog)
 	if recCatalog.Code != http.StatusOK {
 		t.Fatalf("catalog must keep working when chat model is down, got %d", recCatalog.Code)
+	}
+}
+
+func TestReadyz_SuccessAndFailure(t *testing.T) {
+	seedPath := filepath.Join("..", "..", "data", "seed.json")
+	ds, err := catalog.LoadDatasetFromFile(seedPath)
+	if err != nil {
+		t.Fatalf("LoadDatasetFromFile: %v", err)
+	}
+	store, err := catalog.NewMemoryStore(ds)
+	if err != nil {
+		t.Fatalf("NewMemoryStore: %v", err)
+	}
+
+	okHandler := NewHandler(ServerConfig{
+		Store:  store,
+		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
+	})
+	reqOK := httptest.NewRequest(http.MethodGet, "/readyz", nil)
+	recOK := httptest.NewRecorder()
+	okHandler.ServeHTTP(recOK, reqOK)
+	if recOK.Code != http.StatusOK {
+		t.Fatalf("GET /readyz = %d, want 200", recOK.Code)
+	}
+
+	failHandler := NewHandler(ServerConfig{
+		Store:  store,
+		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
+		ReadyCheck: func(_ context.Context) error {
+			return errors.New("db ping failed: postgres://user:secret@host/db")
+		},
+	})
+	reqFail := httptest.NewRequest(http.MethodGet, "/readyz", nil)
+	recFail := httptest.NewRecorder()
+	failHandler.ServeHTTP(recFail, reqFail)
+	if recFail.Code != http.StatusServiceUnavailable {
+		t.Fatalf("GET /readyz when unready = %d, want 503", recFail.Code)
+	}
+	if bytes.Contains(recFail.Body.Bytes(), []byte("secret")) || bytes.Contains(recFail.Body.Bytes(), []byte("postgres://")) {
+		t.Fatalf("/readyz must not leak internal details: %s", recFail.Body.String())
 	}
 }

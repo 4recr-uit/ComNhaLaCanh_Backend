@@ -1,0 +1,38 @@
+# Production Mode C: API with external managed PostgreSQL (no local postgres container).
+# Usage:
+#   docker compose -f docker-compose.yml -f docker-compose.prod.external-db.yml --env-file .env.production up -d
+services:
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "${API_BIND_ADDRESS:-127.0.0.1}:${API_HOST_PORT:-8080}:${PORT:-8080}"
+    environment:
+      STORAGE_MODE: "postgres"
+      DATABASE_URL: ${DATABASE_URL:?DATABASE_URL is required for external PostgreSQL}
+    networks:
+      - app_egress
+
+  migrate:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?DATABASE_URL is required for external PostgreSQL}
+    networks:
+      - app_egress
+
+  import:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    environment:
+      IMPORT_PROTECT_EXISTING: ${IMPORT_PROTECT_EXISTING:-true}
+      DATABASE_URL: ${DATABASE_URL:?DATABASE_URL is required for external PostgreSQL}
+    networks:
+      - app_egress
+
+networks:
+  app_egress:
+    driver: bridge

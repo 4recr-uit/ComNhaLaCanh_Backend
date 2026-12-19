@@ -1,4 +1,7 @@
-.PHONY: test vet build run import-dry migrate test-integration
+.PHONY: test vet build run import-dry \
+	docker-build docker-up docker-down docker-logs docker-ps \
+	docker-migrate docker-migrate-status docker-import docker-import-dry \
+	docker-restart docker-smoke-test
 
 test:
 	go test -v ./...
@@ -17,9 +20,39 @@ run:
 import-dry:
 	go run ./cmd/import -file data/seed.json -dry-run
 
-migrate:
-	go run ./cmd/migrate
+docker-build:
+	docker compose build
 
-# TEST_DATABASE_URL must point at a dedicated PostgreSQL test database.
-test-integration:
-	go test -count=1 -v ./migrations ./internal/auth
+docker-up:
+	docker compose up -d
+
+docker-down:
+	docker compose down
+
+docker-logs:
+	docker compose logs -f --tail=100 api
+
+docker-ps:
+	docker compose ps
+
+docker-migrate:
+	docker compose run --rm migrate up
+
+docker-migrate-status:
+	docker compose run --rm migrate status
+
+docker-import:
+	docker compose run --rm import
+
+docker-import-dry:
+	docker compose run --rm import -dry-run
+
+docker-restart:
+	docker compose restart api
+
+docker-smoke-test:
+ifeq ($(OS),Windows_NT)
+	powershell -NoProfile -ExecutionPolicy Bypass -File scripts/smoke-test.ps1
+else
+	sh scripts/smoke-test.sh
+endif

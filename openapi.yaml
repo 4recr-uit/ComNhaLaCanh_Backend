@@ -189,10 +189,10 @@ paths:
 
   /healthz:
     get:
-      summary: Kiểm tra tình trạng dịch vụ
+      summary: Kiểm tra tình trạng dịch vụ (liveness)
       responses:
         "200":
-          description: Dịch vụ sẵn sàng
+          description: Dịch vụ đang chạy
           content:
             application/json:
               schema:
@@ -203,6 +203,35 @@ paths:
                 required: [status]
               example:
                 status: ok
+
+  /readyz:
+    get:
+      summary: Kiểm tra mức độ sẵn sàng phục vụ (readiness)
+      responses:
+        "200":
+          description: Backend và kho dữ liệu đã sẵn sàng
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                required: [status]
+              example:
+                status: ready
+        "503":
+          description: Backend hoặc database chưa sẵn sàng
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                required: [status]
+              example:
+                status: not_ready
 
   /v1/ingredients:
     get:

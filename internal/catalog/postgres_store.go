@@ -23,6 +23,36 @@ func NewPostgresStore(pool *pgxpool.Pool) *PostgresStore {
 	return &PostgresStore{pool: pool}
 }
 
+// CheckReady verifies PostgreSQL connectivity and that core catalog tables exist.
+func (s *PostgresStore) CheckReady(ctx context.Context) error {
+	if s == nil || s.pool == nil {
+		return errors.New("postgres pool not initialized")
+	}
+	var schemaReady bool
+	if err := s.pool.QueryRow(ctx, `
+		SELECT to_regclass('public.ingredients') IS NOT NULL
+		   AND to_regclass('public.recipes') IS NOT NULL
+	`).Scan(&schemaReady); err != nil {
+		return err
+	}
+	if !schemaReady {
+		return errors.New("database schema not initialized")
+	}
+	return nil
+}
+
+// CountRecords returns the current number of ingredients and recipes in PostgreSQL.
+func (s *PostgresStore) CountRecords(ctx context.Context) (ingredients int, recipes int, err error) {
+	if s == nil || s.pool == nil {
+		return 0, 0, errors.New("postgres pool not initialized")
+	}
+	err = s.pool.QueryRow(ctx, `
+		SELECT (SELECT COUNT(*) FROM ingredients),
+		       (SELECT COUNT(*) FROM recipes)
+	`).Scan(&ingredients, &recipes)
+	return ingredients, recipes, err
+}
+
 // UpsertDataset writes ingredients, conversions, nutrition profiles, recipes, steps, and collections
 // inside a single transaction so re-importing never produces duplicate records.
 func (s *PostgresStore) UpsertDataset(ctx context.Context, ds Dataset) error {
