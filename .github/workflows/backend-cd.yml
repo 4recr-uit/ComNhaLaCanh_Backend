@@ -64,6 +64,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           IMAGE_DIGEST: ${{ needs.publish.outputs.digest }}
           DEPLOY_DB_MODE: ${{ vars.DEPLOY_DB_MODE || 'internal' }}
+          DEPLOY_DIR: ${{ vars.DEPLOY_DIR || '/opt/comnhalacanh-backend' }}
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
           DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
           DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
@@ -77,6 +78,12 @@ jobs:
 
           [[ "$IMAGE_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
           [[ "$DEPLOY_DB_MODE" == internal || "$DEPLOY_DB_MODE" == external ]]
+          if [[ "$DEPLOY_DIR" != /* ]]; then
+            echo 'DEPLOY_DIR must be an absolute path on the server.' >&2
+            exit 1
+          fi
+          # Escape single quotes for the server's shell.
+          quoted_deploy_dir=${DEPLOY_DIR//\'/\'\\\'\'}
           image_ref="$IMAGE@$IMAGE_DIGEST"
           umask 077
           printf '%s\n' "$DEPLOY_SSH_KEY" > "$RUNNER_TEMP/deploy_key"
@@ -85,7 +92,7 @@ jobs:
             -o "UserKnownHostsFile=$RUNNER_TEMP/deploy_known_hosts" \
             -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes \
             -o ConnectTimeout=10 "$DEPLOY_USER@$DEPLOY_HOST" \
-            "cd /opt/comnhalacanh-backend && DEPLOY_DB_MODE=$DEPLOY_DB_MODE bash -s -- $image_ref" \
+            "cd '$quoted_deploy_dir' && DEPLOY_DB_MODE=$DEPLOY_DB_MODE bash -s -- $image_ref" \
             < scripts/deploy.sh
 
           curl -fsS --max-time 10 --retry 5 --retry-all-errors https://api.hdatuan.dev/healthz
