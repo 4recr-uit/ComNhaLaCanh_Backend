@@ -17,7 +17,7 @@ func main() {
 	migrationsDir := flag.String("path", envOrDefault("MIGRATIONS_DIR", "migrations"), "Path to SQL migrations directory")
 	dsnFlag := flag.String("dsn", "", "PostgreSQL connection string (prefer DATABASE_URL or POSTGRES_* env vars)")
 	timeout := flag.Duration("timeout", 60*time.Second, "Operation timeout")
-	confirmDestructive := flag.Bool("confirm-destructive", false, "Confirm destructive down migration")
+	confirmDestructive := flag.Bool("confirm-destructive", false, "Confirm down migration or manually repaired legacy history")
 	flag.Parse()
 
 	cmd := "up"
@@ -87,8 +87,8 @@ func main() {
 			fmt.Fprintf(os.Stderr, "Check migration status failed: %s\n", database.SafeError(err))
 			os.Exit(1)
 		}
-		fmt.Printf("initialized=%t hasVersion=%t version=%d dirty=%t\n",
-			report.Initialized, report.HasVersion, report.Version, report.Dirty)
+		fmt.Printf("initialized=%t hasVersion=%t version=%d dirty=%t format=%s\n",
+			report.Initialized, report.HasVersion, report.Version, report.Dirty, report.Format)
 		for _, item := range report.Items {
 			fmt.Printf("%06d_%s: %s\n", item.Version, item.Name, item.State)
 		}
@@ -112,7 +112,18 @@ func main() {
 		}
 		fmt.Printf("Baseline OK: recorded version %d (dirty=false).\n", ver)
 
+	case "adopt-legacy":
+		if err := runner.AdoptLegacy(ctx, *migrationsDir); err != nil {
+			fmt.Fprintf(os.Stderr, "Legacy adoption failed: %s\n", database.SafeError(err))
+			os.Exit(1)
+		}
+		fmt.Println("Legacy history converted to checksum history; application data unchanged.")
+
 	case "force":
+		if !*confirmDestructive {
+			fmt.Fprintln(os.Stderr, "Legacy repair requires -confirm-destructive; inspect and repair the schema first.")
+			os.Exit(1)
+		}
 		if len(args) != 1 {
 			fmt.Fprintln(os.Stderr, "Usage: migrate force <version>")
 			os.Exit(1)
@@ -122,11 +133,11 @@ func main() {
 			fmt.Fprintf(os.Stderr, "Invalid force version %q\n", args[0])
 			os.Exit(1)
 		}
-		if err := runner.Force(ctx, ver); err != nil {
+		if err := runner.Force(ctx, *migrationsDir, ver); err != nil {
 			fmt.Fprintf(os.Stderr, "Force failed: %s\n", database.SafeError(err))
 			os.Exit(1)
 		}
-		fmt.Printf("Force OK: schema_migrations set to version %d (dirty=false).\n", ver)
+		fmt.Printf("Legacy repair recorded at version %d; converted to checksum history.\n", ver)
 
 	case "down":
 		if !*confirmDestructive {
@@ -145,7 +156,7 @@ func main() {
 		fmt.Printf("Rolled back version %d (current version: %d).\n", rolled, nextVer)
 
 	default:
-		fmt.Fprintf(os.Stderr, "Unknown migrate command %q. Supported: up, version, status, baseline <N>, force <N>, down 1\n", cmd)
+		fmt.Fprintf(os.Stderr, "Unknown migrate command %q. Supported: up, version, status, baseline 1, adopt-legacy, force <N>, down 1\n", cmd)
 		os.Exit(1)
 	}
 }

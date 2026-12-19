@@ -1,6 +1,6 @@
 services:
   api:
-    image: ${IMAGE_NAME:-comnhalacanh-backend}:${IMAGE_TAG:-latest}
+    image: ${BACKEND_IMAGE_REF:-${IMAGE_NAME:-comnhalacanh-backend}:${IMAGE_TAG:-latest}}
     restart: unless-stopped
     user: "10001:10001"
     read_only: true
@@ -35,7 +35,7 @@ services:
         max-file: "3"
 
   migrate:
-    image: ${IMAGE_NAME:-comnhalacanh-backend}:${IMAGE_TAG:-latest}
+    image: ${BACKEND_IMAGE_REF:-${IMAGE_NAME:-comnhalacanh-backend}:${IMAGE_TAG:-latest}}
     profiles:
       - tools
     restart: "no"
@@ -58,7 +58,7 @@ services:
         max-file: "3"
 
   import:
-    image: ${IMAGE_NAME:-comnhalacanh-backend}:${IMAGE_TAG:-latest}
+    image: ${BACKEND_IMAGE_REF:-${IMAGE_NAME:-comnhalacanh-backend}:${IMAGE_TAG:-latest}}
     profiles:
       - tools
     restart: "no"
