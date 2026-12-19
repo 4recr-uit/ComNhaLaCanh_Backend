@@ -4,24 +4,23 @@ package migrations
 
 import (
 	"context"
-	"crypto/sha256"
 	"embed"
 	"fmt"
 	"sort"
 	"strconv"
 	"strings"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-//go:embed *.up.sql
+//go:embed *.up.sql *.down.sql
 var scripts embed.FS
 
 type Migration struct {
 	Version int64
 	Name    string
 	SQL     string
+	DownSQL string
 }
 
 func Embedded() ([]Migration, error) {
@@ -32,6 +31,9 @@ func Embedded() ([]Migration, error) {
 	var result []Migration
 	for _, entry := range entries {
 		name := entry.Name()
+		if !strings.HasSuffix(name, ".up.sql") {
+			continue
+		}
 		version, err := strconv.ParseInt(strings.SplitN(name, "_", 2)[0], 10, 64)
 		if err != nil {
 			return nil, fmt.Errorf("invalid migration filename %s", name)
@@ -40,7 +42,11 @@ func Embedded() ([]Migration, error) {
 		if err != nil {
 			return nil, err
 		}
-		result = append(result, Migration{Version: version, Name: name, SQL: string(body)})
+		down, err := scripts.ReadFile(strings.TrimSuffix(name, ".up.sql") + ".down.sql")
+		if err != nil {
+			return nil, err
+		}
+		result = append(result, Migration{Version: version, Name: name, SQL: string(body), DownSQL: string(down)})
 	}
 	sort.Slice(result, func(i, j int) bool { return result[i].Version < result[j].Version })
 	return result, nil
@@ -49,76 +55,8 @@ func Embedded() ([]Migration, error) {
 // Apply runs all pending migrations atomically under a database advisory lock.
 // Applied scripts are immutable: a changed checksum is an error, never a replay.
 func Apply(ctx context.Context, pool *pgxpool.Pool, list []Migration) error {
-	if err := validate(list); err != nil {
-		return err
-	}
-	tx, err := pool.Begin(ctx)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = tx.Rollback(context.Background()) }()
-	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(761245931)`); err != nil {
-		return err
-	}
-	if _, err = tx.Exec(ctx, `CREATE TABLE IF NOT EXISTS schema_migrations (
-		version BIGINT PRIMARY KEY, name TEXT NOT NULL, checksum TEXT NOT NULL,
-		applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`); err != nil {
-		return err
-	}
-	rows, err := tx.Query(ctx, `SELECT version, checksum FROM schema_migrations ORDER BY version`)
-	if err != nil {
-		return err
-	}
-	applied := map[int64]string{}
-	var latest int64
-	for rows.Next() {
-		var version int64
-		var checksum string
-		if err := rows.Scan(&version, &checksum); err != nil {
-			rows.Close()
-			return err
-		}
-		applied[version] = checksum
-		latest = version
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
-		return err
-	}
-	known := map[int64]bool{}
-	for _, migration := range list {
-		known[migration.Version] = true
-	}
-	for version := range applied {
-		if !known[version] {
-			return fmt.Errorf("database migration %d is newer than or missing from this binary", version)
-		}
-	}
-	for _, migration := range list {
-		// Normalize checkout line endings so Windows and Linux share checksums.
-		script := strings.ReplaceAll(migration.SQL, "\r\n", "\n")
-		checksum := fmt.Sprintf("%x", sha256.Sum256([]byte(script)))
-		if prior, ok := applied[migration.Version]; ok {
-			if prior != checksum {
-				return fmt.Errorf("migration %d checksum mismatch", migration.Version)
-			}
-			continue
-		}
-		if migration.Version < latest {
-			return fmt.Errorf("out-of-order migration %d", migration.Version)
-		}
-		body, err := transactionBody(script)
-		if err != nil {
-			return fmt.Errorf("migration %s: %w", migration.Name, err)
-		}
-		if _, err = tx.Exec(ctx, body, pgx.QueryExecModeSimpleProtocol); err != nil {
-			return fmt.Errorf("migration %s: %w", migration.Name, err)
-		}
-		if _, err = tx.Exec(ctx, `INSERT INTO schema_migrations(version, name, checksum) VALUES($1,$2,$3)`, migration.Version, migration.Name, checksum); err != nil {
-			return err
-		}
-	}
-	return tx.Commit(ctx)
+	_, _, err := NewRunner(pool).Up(ctx, list)
+	return err
 }
 
 func validate(list []Migration) error {

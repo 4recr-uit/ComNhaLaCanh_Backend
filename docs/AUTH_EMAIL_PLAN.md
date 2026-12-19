@@ -269,3 +269,31 @@ Mỗi mốc nên thành thay đổi review được trong từng repo; không b�
 ## 11. Định nghĩa hoàn thành
 
 Giai đoạn 1 hoàn thành khi một tài khoản email được tạo sau xác minh, đăng nhập vào app thật, khôi phục phiên sau khởi động lại, đăng xuất làm phiên server vô hiệu khi online, và mọi trường hợp lỗi chính có UI xử lý đúng. Tài khoản/phiên sống qua restart backend; credential không nằm trong log/backup; dữ liệu khách và tài khoản không trộn lẫn. Google, phục hồi mật khẩu và đồng bộ dữ liệu được theo dõi ở các mốc tiếp theo, không tính là đã hoàn thành bởi giai đoạn này.
+
+## 12. Điều chỉnh sau merge tích hợp API và Docker
+
+- Giữ phạm vi mốc 3: đăng ký → mã xác minh → đăng nhập; chưa triển khai trong đợt sửa merge.
+- Android đã có AppContainer, repositories/ViewModels kitchen/chat và kitchen_cache.
+  Auth dùng cùng API_BASE_URL mặc định HTTPS; debug local chọn bằng Gradle property.
+  Khi nối phiên cần giữ migration kitchen_v1 → kitchen_v2, tách guest/user và cache theo danh tính.
+- Giữ Moshi cho auth, Kotlinx Serialization cho kitchen; dùng chung ApiOrigin,
+  còn timeout/retry của auth và chat được cấu hình riêng.
+- Engine duy nhất tại migrations/runner.go; CLI và test đều dùng lịch sử checksum.
+  Legacy version/dirty chuyển bằng adopt-legacy sau kiểm tra schema. Không sửa SQL 1/2 đã phát hành.
+- TODO hai repo đã cập nhật BE-01/BE-02/FE-01; Google, phục hồi và đồng bộ vẫn thuộc các mốc sau.
+
+### Kiểm tra sau sửa merge
+
+- Go test và race test toàn bộ package với PostgreSQL tạm: qua; vet/build qua.
+- Kiểm thử engine chung: checksum cũ, legacy sạch version 1/2, dirty/partial/unknown bị từ chối,
+  baseline, down/up, rollback và CLI/embedded chạy đồng thời. SQL migration 1/2 không thay đổi.
+- Docker build qua; container non-root chạy migrate up/status/up, import và API health/readiness.
+  Thử adopt-legacy trên DB tạm giữ nguyên 9 công thức đã import. Chưa chạy trên DB triển khai.
+- OpenAPI và 8 fixture auth hợp lệ, bản Android khớp backend.
+- Android: 74/74 unit; build debug/release; lint 0 lỗi, 22 cảnh báo.
+- UI: lượt đầy đủ 52 ca còn 4 lỗi trước bản sửa cuối. Đã sửa và chạy lại cả ba lớp liên quan:
+  18/18 qua. Chưa chạy lại toàn bộ 52 ca trên bản cuối.
+- Regression bổ sung: Sổ tay tìm theo nguyên liệu trong IDs đã lưu; không giữ kết quả truy vấn cũ,
+  không kẹt loading khi xóa query trả kết quả ngay trên Main.immediate. Test UI chờ trạng thái
+  bất đồng bộ và dùng đúng quy tắc tìm từng từ của backend.
+- API/PostgreSQL/emulator tạm đã dừng sau kiểm thử; chưa triển khai mốc 3 và chưa commit thay đổi.

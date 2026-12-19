@@ -13,9 +13,18 @@ Sau khi cấu hình `DATABASE_URL`, chạy migration trước khi dùng các b�
 go run ./cmd/migrate
 ```
 
-Lệnh dùng migration nhúng trong binary, transaction, advisory lock và checksum; hỗ trợ
+CLI đọc SQL từ `migrations/` (hoặc `-path`/`MIGRATIONS_DIR`), dùng chung engine với
+migration nhúng dành cho test. Engine dùng transaction, advisory lock và checksum; hỗ trợ
 DB mới lẫn volume đã chạy schema catalog cũ. Không cần xóa volume. Chạy lại không tạo
 bảng trùng; sửa migration đã áp dụng sẽ bị từ chối. Schema auth không tự tạo tài khoản mẫu.
+
+Engine duy nhất nằm ở `migrations/runner.go`; `internal/migrate` tải file và ủy quyền.
+DB mốc 1–2 có lịch sử checksum tiếp tục chạy `up` bình thường. DB dùng runner Docker
+cũ với `version/dirty` cần sao lưu, kiểm tra schema/SQL rồi chạy `go run ./cmd/migrate adopt-legacy`
+một lần trước `up`. Lệnh chuyển metadata, không chạy lại SQL hoặc sửa dữ liệu ứng dụng.
+Legacy dirty bị từ chối; xem Mục 16 trong [DEPLOYMENT.md](DEPLOYMENT.md).
+Lỗi migration mới rollback cả DDL và lịch sử, không cần force. Không chạy binary cũ
+sau khi chuyển đổi lịch sử.
 
 Chạy kiểm thử tích hợp với **database dành riêng cho test**:
 
@@ -51,7 +60,7 @@ internal/
   textnorm/            # Chuẩn hóa tiếng Việt không dấu (đ -> d) khớp Android
   units/               # Quy đổi đơn vị khối lượng, thể tích và theo từng nguyên liệu
   database/            # Phân giải STORAGE_MODE, build DSN an toàn & retry kết nối
-  migrate/             # Runner chạy migration up/version/status/baseline/force/down
+  migrate/             # Loader/CLI adapter gọi chung engine migrations/runner.go
   catalog/             # Store interface, MemoryStore và PostgresStore (pgx/v5)
   recommendation/      # Đối sánh tủ lạnh, phân nhóm Nấu ngay / Cần kiểm tra / Cần bổ sung
   nutrition/           # Tính kcal và macro (đạm, carb, chất béo) mỗi phần và cả món

@@ -12,10 +12,13 @@ func TestLoadMigrations_RepoMigrations(t *testing.T) {
 	if err != nil {
 		t.Fatalf("LoadMigrations: %v", err)
 	}
-	if len(migrations) != 1 {
-		t.Fatalf("expected 1 migration, got %d", len(migrations))
+	if len(migrations) != 2 {
+		t.Fatalf("expected catalog and auth migrations, got %d", len(migrations))
 	}
 	m := migrations[0]
+	if migrations[1].Version != 2 || migrations[1].Name != "email_auth" || !strings.Contains(migrations[1].UpSQL, "CREATE TABLE users") {
+		t.Fatal("email auth migration missing")
+	}
 	if m.Version != 1 || m.Name != "init_schema" {
 		t.Fatalf("unexpected migration metadata: %+v", m)
 	}
