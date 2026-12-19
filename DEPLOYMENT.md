@@ -97,6 +97,7 @@ Khi đổi model, kiểm tra `QWEN_MODEL` trong shell và `.env.production`. Gi�
 |---|---|---|
 | `IMAGE_NAME` | `comnhalacanh-backend` | Tên Docker image (ví dụ `ghcr.io/org/comnhalacanh-backend`). |
 | `IMAGE_TAG` | `latest` / `dev` | Tag version của image (ví dụ `v1.0.0` hoặc Git SHA). |
+| `BACKEND_IMAGE_REF` | Rỗng | Tham chiếu image đầy đủ do script deploy đặt, ví dụ `ghcr.io/4recr-uit/comnhalacanh_backend@sha256:<digest>`. Khi có giá trị, Compose dùng nó cho `api`, `migrate` và `import`. |
 | `API_BIND_ADDRESS` | `127.0.0.1` | IP host bind cổng API. Giữ `127.0.0.1` khi đứng sau reverse proxy trên host. |
 | `API_HOST_PORT` | `8080` | Cổng host ánh xạ vào container `8080`. |
 | `POSTGRES_BIND_ADDRESS` / `POSTGRES_HOST_PORT` | `127.0.0.1` / `5432` | Chỉ dùng trong Development (`docker-compose.override.yml`). |
@@ -236,6 +237,24 @@ Trên server production chỉ cần đặt `IMAGE_NAME=ghcr.io/<org>/comnhalacan
 3. Pull hoặc build image theo `IMAGE_TAG` cố định (tránh dùng `latest` ở production).
 4. Chạy `migrate status` / `migrate up`, khởi động `api` và kiểm tra `/healthz` + `/readyz`.
 5. Đảm bảo firewall VPS (UFW/Security Group) **chỉ mở** `80/443` cho reverse proxy, **không mở** cổng `8080` hay `5432` ra Internet.
+
+---
+
+### Deploy production bằng GitHub Actions
+
+- [Backend CI](.github/workflows/backend-ci.yml) kiểm tra pull request vào `main` hoặc `develop` và các commit được push vào `develop`.
+- [Backend CD](.github/workflows/backend-cd.yml) chạy khi có push vào `main` hoặc khi được chạy thủ công từ `main`. Workflow gọi lại Backend CI để kiểm tra commit sẽ phát hành.
+- Job `publish` gắn tag commit SHA trên GHCR và chuyển digest do Buildx trả về cho job `deploy`. Job deploy SSH tới server và chạy [scripts/deploy.sh](scripts/deploy.sh) từ chính commit đang phát hành.
+
+1. Trên server, cập nhật `docker-compose.yml` để hỗ trợ `BACKEND_IMAGE_REF`. Giữ `.env.production`, cấu hình production và tên project Compose của hệ thống hiện tại tại `/opt/comnhalacanh-backend`. User deploy cần Bash, `flock`, Docker Compose v2 và quyền ghi tệp khóa trong thư mục này. Nếu chạy PostgreSQL trong Compose, khởi động service `postgres` trước lần deploy đầu. Nếu package GHCR là private, đăng nhập `ghcr.io` bằng chính user deploy với token có quyền đọc package.
+2. Trong GitHub environment `production`, đặt `DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_SSH_KEY` và `DEPLOY_KNOWN_HOSTS`. Dùng địa chỉ SSH của server và lấy host key trực tiếp từ server. Với PostgreSQL bên ngoài, đặt environment variable `DEPLOY_DB_MODE=external`. Mặc định là `internal`. Workflow build image trên runner Linux x86-64.
+3. Khi server đã sẵn sàng, đặt repository variable `DEPLOY_ENABLED=true`, rồi chọn **Actions → Backend CD → Run workflow** và chọn nhánh `main`. Lượt deploy thành công kiểm tra `/healthz` và `/readyz` qua `api.hdatuan.dev` rồi ghi image digest vào phần tổng kết trên GitHub Actions.
+
+Để rollback riêng API, chạy lệnh sau trong thư mục Compose trên server với digest từ lượt deploy thành công trước đó và bản script đã được kiểm tra. Nếu dùng PostgreSQL bên ngoài, chạy với `DEPLOY_DB_MODE=external`. Kiểm tra schema hiện tại tương thích với API cũ trước khi rollback.
+
+```bash
+bash /path/to/scripts/deploy.sh ghcr.io/4recr-uit/comnhalacanh_backend@sha256:<digest> rollback-api
+```
 
 ---
 
