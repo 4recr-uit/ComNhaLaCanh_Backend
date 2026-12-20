@@ -90,12 +90,22 @@ func (s *Service) Register(ctx context.Context, req RegisterRequest) (Registrati
 		return RegistrationResponse{}, ErrUnavailable
 	}
 
-	mailErr := s.mailer.SendVerification(ctx, mail.VerificationEmail{
-		To:          displayEmail,
-		DisplayName: displayName,
-		Code:        code,
-		ExpiresIn:   codeExpiresAt.Sub(now),
-	})
+	var mailErr error
+	if emailAlreadyExists {
+		// Never email a 6-digit OTP that verification will always reject.
+		// Inform the mailbox owner to sign in while keeping the HTTP response neutral.
+		mailErr = s.mailer.SendAccountExistsNotice(ctx, mail.AccountExistsEmail{
+			To:          displayEmail,
+			DisplayName: displayName,
+		})
+	} else {
+		mailErr = s.mailer.SendVerification(ctx, mail.VerificationEmail{
+			To:          displayEmail,
+			DisplayName: displayName,
+			Code:        code,
+			ExpiresIn:   codeExpiresAt.Sub(now),
+		})
+	}
 	if mailErr != nil {
 		// Remove the unmailed attempt so the user can retry immediately.
 		_ = s.repo.DeleteRegistrationAttempt(context.Background(), regID)
@@ -249,12 +259,22 @@ func (s *Service) ResendVerification(ctx context.Context, req ResendVerification
 	}
 	newResendAfter := now.Add(s.cfg.ResendCooldown)
 
-	if err := s.mailer.SendVerification(ctx, mail.VerificationEmail{
-		To:          a.Email,
-		DisplayName: a.DisplayName,
-		Code:        newCode,
-		ExpiresIn:   newCodeExpiresAt.Sub(now),
-	}); err != nil {
+	var mailErr error
+	if a.PendingPasswordHash == "" {
+		// Existing-email attempts must never send an unusable OTP on resend either.
+		mailErr = s.mailer.SendAccountExistsNotice(ctx, mail.AccountExistsEmail{
+			To:          a.Email,
+			DisplayName: a.DisplayName,
+		})
+	} else {
+		mailErr = s.mailer.SendVerification(ctx, mail.VerificationEmail{
+			To:          a.Email,
+			DisplayName: a.DisplayName,
+			Code:        newCode,
+			ExpiresIn:   newCodeExpiresAt.Sub(now),
+		})
+	}
+	if mailErr != nil {
 		s.logger.Warn("auth_mail_send_failed", "event", "resend_verification")
 		return ResendVerificationResponse{}, ErrMailUnavailable
 	}

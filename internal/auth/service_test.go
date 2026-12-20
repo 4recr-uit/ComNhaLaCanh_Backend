@@ -15,9 +15,10 @@ import (
 )
 
 type fakeSender struct {
-	mu   sync.Mutex
-	sent []mail.VerificationEmail
-	err  error
+	mu      sync.Mutex
+	sent    []mail.VerificationEmail
+	notices []mail.AccountExistsEmail
+	err     error
 }
 
 func (f *fakeSender) SendVerification(_ context.Context, msg mail.VerificationEmail) error {
@@ -28,6 +29,22 @@ func (f *fakeSender) SendVerification(_ context.Context, msg mail.VerificationEm
 	}
 	f.sent = append(f.sent, msg)
 	return nil
+}
+
+func (f *fakeSender) SendAccountExistsNotice(_ context.Context, msg mail.AccountExistsEmail) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.err != nil {
+		return f.err
+	}
+	f.notices = append(f.notices, msg)
+	return nil
+}
+
+func (f *fakeSender) noticeCount() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return len(f.notices)
 }
 
 func (f *fakeSender) lastCode() string {
@@ -407,7 +424,7 @@ func TestService_FullRegisterVerifyLoginRefreshLogoutFlow(t *testing.T) {
 
 func TestService_ExistingEmailIsNeutralAndNeverOverwritesPassword(t *testing.T) {
 	ctx := context.Background()
-	svc, _, sender, _ := newTestService(t)
+	svc, _, sender, now := newTestService(t)
 
 	// Create first account.
 	r1, err := svc.Register(ctx, RegisterRequest{
@@ -422,7 +439,8 @@ func TestService_ExistingEmailIsNeutralAndNeverOverwritesPassword(t *testing.T) 
 		t.Fatal(err)
 	}
 
-	// Register again with same email and different password: neutral 202 shape.
+	// Register again with same email and different password: neutral 202 shape,
+	// sends account-exists notice (NO dead OTP code!).
 	r2, err := svc.Register(ctx, RegisterRequest{
 		DisplayName: "Attacker",
 		Email:       "AN@example.com",
@@ -434,6 +452,22 @@ func TestService_ExistingEmailIsNeutralAndNeverOverwritesPassword(t *testing.T) 
 	if r2.Message != r1.Message || r2.ExpiresIn != r1.ExpiresIn {
 		t.Fatalf("response differed for existing email: %+v vs %+v", r2, r1)
 	}
+	if sender.count() != 1 {
+		t.Fatalf("expected NO new OTP email for existing account, got %d OTPs", sender.count())
+	}
+	if sender.noticeCount() != 1 {
+		t.Fatalf("expected 1 account-exists notice email, got %d", sender.noticeCount())
+	}
+
+	// Resend on existing-email attempt also sends notice instead of a dead OTP.
+	*now = now.Add(61 * time.Second)
+	if _, err := svc.ResendVerification(ctx, ResendVerificationRequest{RegistrationID: r2.RegistrationID}); err != nil {
+		t.Fatalf("expected neutral resend response, got %v", err)
+	}
+	if sender.count() != 1 || sender.noticeCount() != 2 {
+		t.Fatalf("expected resend to send notice only: otps=%d notices=%d", sender.count(), sender.noticeCount())
+	}
+
 	// Verifying the second attempt must fail and NOT overwrite password.
 	if _, err := svc.VerifyEmail(ctx, VerifyEmailRequest{RegistrationID: r2.RegistrationID, Code: sender.lastCode()}); !errors.Is(err, ErrInvalidCode) {
 		t.Fatalf("expected second verify to fail, got %v", err)

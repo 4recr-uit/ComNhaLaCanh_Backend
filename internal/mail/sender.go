@@ -18,7 +18,15 @@ type VerificationEmail struct {
 	ExpiresIn   time.Duration
 }
 
+// AccountExistsEmail notifies a mailbox owner that a registration attempt used an
+// already-registered address, directing them to sign in without issuing a dead OTP.
+type AccountExistsEmail struct {
+	To          string
+	DisplayName string
+}
+
 // Sender abstracts outbound email delivery so tests can substitute a fake sender.
 type Sender interface {
 	SendVerification(ctx context.Context, msg VerificationEmail) error
+	SendAccountExistsNotice(ctx context.Context, msg AccountExistsEmail) error
 }

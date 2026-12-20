@@ -58,7 +58,20 @@ func (s *SMTPSender) SendVerification(ctx context.Context, msg VerificationEmail
 	if len(msg.Code) != 6 {
 		return fmt.Errorf("%w: invalid code length", ErrUnavailable)
 	}
+	return s.sendRaw(ctx, to, formatVerificationMessage(s.cfg.From, to, msg))
+}
 
+// SendAccountExistsNotice tells the mailbox owner their email already has an account
+// and directs them to sign in, without sending a verification code that cannot work.
+func (s *SMTPSender) SendAccountExistsNotice(ctx context.Context, msg AccountExistsEmail) error {
+	to := strings.TrimSpace(msg.To)
+	if to == "" || containsCRLF(to) {
+		return fmt.Errorf("%w: invalid recipient", ErrUnavailable)
+	}
+	return s.sendRaw(ctx, to, formatAccountExistsMessage(s.cfg.From, to, msg))
+}
+
+func (s *SMTPSender) sendRaw(ctx context.Context, to, body string) error {
 	timeout := s.cfg.Timeout
 	if deadline, ok := ctx.Deadline(); ok {
 		if rem := time.Until(deadline); rem < timeout {
@@ -137,7 +150,6 @@ func (s *SMTPSender) SendVerification(ctx context.Context, msg VerificationEmail
 		return fmt.Errorf("%w: data command rejected", ErrUnavailable)
 	}
 
-	body := formatVerificationMessage(s.cfg.From, to, msg)
 	if _, err := wc.Write([]byte(body)); err != nil {
 		_ = wc.Close()
 		return fmt.Errorf("%w: write failed", ErrUnavailable)
@@ -174,6 +186,31 @@ func formatVerificationMessage(from, to string, msg VerificationEmail) string {
 		fmt.Sprintf("Mã có hiệu lực trong %d phút.", minutes),
 		"",
 		"Nếu bạn không yêu cầu đăng ký tài khoản Cơm Nhà Lá Cành, hãy bỏ qua email này.",
+		"",
+	}, "\r\n")
+}
+
+func formatAccountExistsMessage(from, to string, msg AccountExistsEmail) string {
+	name := sanitizeHeader(msg.DisplayName)
+	greeting := "Xin chào,"
+	if name != "" {
+		greeting = "Xin chào " + name + ","
+	}
+	return strings.Join([]string{
+		"From: " + from,
+		"To: " + to,
+		"Subject: =?UTF-8?B?RW1haWwgxJHDoyDEkcaw4bujYyDEkcSDbmcga8O9IHThuqFpIEPGoW0gTmjDoCBMw6AgQ8Ogbmg=?=",
+		"MIME-Version: 1.0",
+		"Content-Type: text/plain; charset=UTF-8",
+		"Content-Transfer-Encoding: 8bit",
+		"",
+		greeting,
+		"",
+		"Email này đã được dùng để đăng ký một tài khoản Cơm Nhà Lá Cành.",
+		"Nếu là bạn, vui lòng quay lại ứng dụng và đăng nhập bằng mật khẩu hiện có.",
+		"Không có mã xác minh mới nào được cấp và mật khẩu hiện tại của bạn không bị thay đổi.",
+		"",
+		"Nếu bạn không thực hiện yêu cầu này, hãy bỏ qua email này.",
 		"",
 	}, "\r\n")
 }

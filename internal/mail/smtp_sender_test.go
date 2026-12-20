@@ -151,3 +151,19 @@ func TestSMTPSender_UnavailablePortReturnsErrorWithoutLeakingCode(t *testing.T) 
 		t.Fatalf("error leaked sensitive data: %s", msg)
 	}
 }
+
+func TestFormatAccountExistsMessage_ContainsNoVerificationCode(t *testing.T) {
+	body := formatAccountExistsMessage("no-reply@comnhalacanh.local", "an@example.com", AccountExistsEmail{
+		To:          "an@example.com",
+		DisplayName: "Nguyễn An",
+	})
+	if !strings.Contains(body, "To: an@example.com") {
+		t.Fatal("expected recipient header")
+	}
+	if !strings.Contains(body, "đăng nhập") {
+		t.Fatal("expected sign-in instruction")
+	}
+	if strings.Contains(body, "Mã xác minh email của bạn là") {
+		t.Fatal("account-exists notice must not contain a verification code prompt")
+	}
+}
