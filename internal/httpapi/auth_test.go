@@ -74,8 +74,8 @@ func TestProfileRateLimitIsPerBearerAndDoesNotConsumeAuthPeerBucket(t *testing.T
 		t.Fatal(err)
 	}
 	h := NewHandler(ServerConfig{
-		Store: store,
-		Auth:  rateLimitAuthService{},
+		Store:  store,
+		Auth:   rateLimitAuthService{},
 		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
 	})
 	for i := 0; i < 61; i++ {
