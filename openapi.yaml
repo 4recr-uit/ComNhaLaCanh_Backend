@@ -1,88 +1,102 @@
 openapi: 3.1.0
 info:
   title: Cơm Nhà Lá Cành API
-  version: 1.1.0
+  version: 1.3.0
   description: |
     Backend Go cho ứng dụng Cơm Nhà Lá Cành (gợi ý món từ tủ lạnh, định lượng theo khẩu phần,
     ước tính dinh dưỡng và trợ lý Bếp AI kiểm chứng bởi Go).
+    Xác thực hỗ trợ Google và email/mật khẩu. Email registration tạo tài khoản ngay,
+    không gửi thư xác nhận; emailVerified=false cho tới khi có một bước xác minh riêng.
 servers:
   - url: http://localhost:8080
     description: Local development server
 
 paths:
+  /v1/auth/google/challenge:
+    post:
+      operationId: googleChallenge
+      tags: [Auth]
+      x-implementation-status: implemented
+      summary: Tạo nonce dùng một lần cho lượt đăng nhập Google, hết hạn sau 300 giây
+      responses:
+        '200':
+          description: Android truyền nonce vào Credential Manager và giữ challengeId để gửi cùng ID token
+          headers:
+            Cache-Control: { schema: { type: string, const: no-store } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GoogleChallenge' }
+        '429': { $ref: '#/components/responses/AuthRateLimited' }
+        '503': { $ref: '#/components/responses/AuthUnavailable' }
+
+  /v1/auth/google:
+    post:
+      operationId: googleLogin
+      tags: [Auth]
+      x-implementation-status: implemented
+      summary: Xác minh Google ID token và tạo phiên ứng dụng
+      description: >-
+        Kiểm tra chữ ký bằng thư viện Google, issuer, audience, expiry, subject,
+        email_verified và nonce của challenge chưa dùng. Google sub định danh tài khoản;
+        không tự liên kết theo email. Tối đa 10 phiên hoạt động mỗi user; phiên mới thay phiên cũ nhất.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/GoogleLoginRequest' }
+      responses:
+        '200':
+          description: Hồ sơ và token ứng dụng; access tối đa 900 giây, phiên tối đa 30 ngày
+          headers:
+            Cache-Control: { schema: { type: string, const: no-store } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LoginResponse' }
+        '400': { $ref: '#/components/responses/AuthInvalidInput' }
+        '401': { $ref: '#/components/responses/AuthUnauthenticated' }
+        '403': { $ref: '#/components/responses/AuthForbidden' }
+        '409':
+          description: Email đã thuộc một tài khoản khác; không tự động liên kết
+          headers:
+            Cache-Control: { schema: { type: string, const: no-store } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+        '429': { $ref: '#/components/responses/AuthRateLimited' }
+        '503': { $ref: '#/components/responses/AuthUnavailable' }
+
   /v1/auth/register:
     post:
       operationId: registerEmail
       tags: [Auth]
-      x-implementation-status: planned-milestone-3
-      summary: Đăng ký email và yêu cầu mã xác minh
+      x-implementation-status: implemented
+      summary: Tạo tài khoản email và mở phiên ngay, không gửi thư xác nhận
       description: >-
-        Hợp đồng đã chốt; handler được triển khai ở mốc 3. Không tạo user trước khi xác minh.
+        Tạo user cùng Argon2id credential và phiên ứng dụng trong một transaction.
+        Không gửi email và emailVerified luôn false cho user được tạo theo cách này.
         Email ASCII được trim và so sánh không phân biệt hoa/thường; giữ nguyên dấu chấm và +tag.
-        Mật khẩu đếm Unicode code point, không trim. Email đã dùng nhận cùng dạng response trung tính.
+        Mật khẩu đếm Unicode code point, không trim. Email đã tồn tại trả 409; không liên kết tự động với Google.
       requestBody:
         required: true
         content:
           application/json:
             schema: { $ref: '#/components/schemas/RegisterRequest' }
       responses:
-        '202':
-          description: Yêu cầu được tiếp nhận; không tiết lộ email đã tồn tại
+        '201':
+          description: Tài khoản và phiên ứng dụng đã được tạo
           headers:
             Cache-Control: { schema: { type: string, const: no-store } }
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/RegistrationResponse' }
+              schema: { $ref: '#/components/schemas/LoginResponse' }
         '400': { $ref: '#/components/responses/AuthInvalidInput' }
-        '429': { $ref: '#/components/responses/AuthRateLimited' }
-        '503': { $ref: '#/components/responses/AuthUnavailable' }
-        '500': { $ref: '#/components/responses/AuthInternalError' }
-
-  /v1/auth/verify-email:
-    post:
-      operationId: verifyEmail
-      tags: [Auth]
-      x-implementation-status: planned-milestone-3
-      summary: Xác minh email, tạo tài khoản và trở về đăng nhập
-      description: Mã có hiệu lực 600 giây, tối đa 5 lần thử. Không cấp token ở bước này.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: '#/components/schemas/VerifyEmailRequest' }
-      responses:
-        '200':
-          description: Email đã xác minh; retry đúng mã đã hoàn tất trong TTL không tạo user mới
+        '409':
+          description: Email đã thuộc tài khoản khác; không tự động liên kết
           headers:
             Cache-Control: { schema: { type: string, const: no-store } }
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/VerificationResponse' }
-        '400': { $ref: '#/components/responses/AuthInvalidInput' }
-        '429': { $ref: '#/components/responses/AuthRateLimited' }
-        '503': { $ref: '#/components/responses/AuthUnavailable' }
-        '500': { $ref: '#/components/responses/AuthInternalError' }
-
-  /v1/auth/resend-verification:
-    post:
-      operationId: resendVerification
-      tags: [Auth]
-      x-implementation-status: planned-milestone-3
-      summary: Gửi mã mới, vô hiệu mã cũ; cooldown tối thiểu 60 giây
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: '#/components/schemas/ResendVerificationRequest' }
-      responses:
-        '202':
-          description: Yêu cầu gửi lại được tiếp nhận
-          headers:
-            Cache-Control: { schema: { type: string, const: no-store } }
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/ResendVerificationResponse' }
-        '400': { $ref: '#/components/responses/AuthInvalidInput' }
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
         '429': { $ref: '#/components/responses/AuthRateLimited' }
         '503': { $ref: '#/components/responses/AuthUnavailable' }
         '500': { $ref: '#/components/responses/AuthInternalError' }
@@ -91,16 +105,16 @@ paths:
     post:
       operationId: loginEmail
       tags: [Auth]
-      x-implementation-status: planned-milestone-4
+      x-implementation-status: implemented
       summary: Đăng nhập bằng email và mật khẩu
       description: >-
-        Email không tồn tại và mật khẩu sai trả cùng lỗi 401. Chỉ trả trạng thái tài khoản
-        bị vô hiệu sau khi credential đúng. Mọi response auth cần Cache-Control no-store.
+        Email không tồn tại và mật khẩu sai trả cùng lỗi 401. Mọi response auth cần
+        Cache-Control no-store. Email/password accounts may have emailVerified=false.
       requestBody:
         required: true
         content:
           application/json:
-            schema: { $ref: '#/components/schemas/LoginRequest' }
+            schema: { $ref: '#/components/schemas/EmailLoginRequest' }
       responses:
         '200':
           description: Phiên mới; access token 900 giây, phiên hết hạn tuyệt đối sau 30 ngày
@@ -114,13 +128,12 @@ paths:
         '403': { $ref: '#/components/responses/AuthForbidden' }
         '429': { $ref: '#/components/responses/AuthRateLimited' }
         '503': { $ref: '#/components/responses/AuthUnavailable' }
-        '500': { $ref: '#/components/responses/AuthInternalError' }
 
   /v1/auth/refresh:
     post:
       operationId: refreshSession
       tags: [Auth]
-      x-implementation-status: planned-milestone-4
+      x-implementation-status: implemented
       summary: Quay vòng refresh token trong cùng phiên
       description: >-
         Không gia hạn thời điểm hết hạn tuyệt đối của phiên. Dùng lại token đã tiêu thụ
@@ -149,7 +162,7 @@ paths:
     post:
       operationId: logoutSession
       tags: [Auth]
-      x-implementation-status: planned-milestone-4
+      x-implementation-status: implemented
       summary: Thu hồi phiên bằng refresh token, không cần access token còn hạn
       requestBody:
         required: true
@@ -170,7 +183,7 @@ paths:
     get:
       operationId: getCurrentUser
       tags: [Auth]
-      x-implementation-status: planned-milestone-4
+      x-implementation-status: implemented
       summary: Hồ sơ của phiên hiện tại
       security: [{ BearerAuth: [] }]
       responses:
@@ -561,6 +574,27 @@ components:
               requestId: 8f14e45fceea167a
 
   schemas:
+    GoogleChallenge:
+      type: object
+      required: [challengeId, nonce, expiresIn]
+      properties:
+        challengeId: { type: string, format: uuid }
+        nonce: { type: string, pattern: '^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$' }
+        expiresIn: { type: integer, const: 300 }
+    GoogleLoginRequest:
+      type: object
+      additionalProperties: false
+      required: [idToken, challengeId]
+      properties:
+        idToken: { type: string, minLength: 1, maxLength: 16384 }
+        challengeId: { type: string, format: uuid }
+    EmailLoginRequest:
+      type: object
+      additionalProperties: false
+      required: [email, password]
+      properties:
+        email: { $ref: '#/components/schemas/AuthEmail' }
+        password: { type: string, minLength: 1, maxLength: 128, writeOnly: true }
     AuthEmail:
       type: string
       minLength: 3
@@ -582,44 +616,12 @@ components:
       properties:
         email: { $ref: '#/components/schemas/AuthEmail' }
         password: { type: string, minLength: 1, maxLength: 128, writeOnly: true }
-    VerifyEmailRequest:
-      type: object
-      additionalProperties: false
-      required: [registrationId, code]
-      properties:
-        registrationId: { type: string, format: uuid }
-        code: { type: string, pattern: '^[0-9]{6}$', writeOnly: true }
-    ResendVerificationRequest:
-      type: object
-      additionalProperties: false
-      required: [registrationId]
-      properties:
-        registrationId: { type: string, format: uuid }
     RefreshRequest:
       type: object
       additionalProperties: false
       required: [refreshToken]
       properties:
-        refreshToken: { type: string, pattern: '^[A-Za-z0-9_-]{43}$', writeOnly: true }
-    RegistrationResponse:
-      type: object
-      required: [registrationId, expiresIn, resendAfter, message]
-      properties:
-        registrationId: { type: string, format: uuid }
-        expiresIn: { type: integer, minimum: 1, examples: [600] }
-        resendAfter: { type: integer, minimum: 0, examples: [60] }
-        message: { type: string }
-    ResendVerificationResponse:
-      type: object
-      required: [expiresIn, resendAfter]
-      properties:
-        expiresIn: { type: integer, minimum: 1 }
-        resendAfter: { type: integer, minimum: 0 }
-    VerificationResponse:
-      type: object
-      required: [status]
-      properties:
-        status: { type: string, const: verified }
+        refreshToken: { type: string, pattern: '^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$', writeOnly: true }
     AuthUser:
       type: object
       required: [id, displayName, email, emailVerified]
@@ -633,9 +635,9 @@ components:
       required: [tokenType, accessToken, expiresIn, refreshToken, refreshExpiresAt]
       properties:
         tokenType: { type: string, const: Bearer }
-        accessToken: { type: string, pattern: '^[A-Za-z0-9_-]{43}$' }
+        accessToken: { type: string, pattern: '^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$' }
         expiresIn: { type: integer, minimum: 1, maximum: 900 }
-        refreshToken: { type: string, pattern: '^[A-Za-z0-9_-]{43}$' }
+        refreshToken: { type: string, pattern: '^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$' }
         refreshExpiresAt: { type: string, format: date-time }
     LoginResponse:
       allOf:

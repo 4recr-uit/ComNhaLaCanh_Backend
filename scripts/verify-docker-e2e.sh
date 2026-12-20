@@ -14,7 +14,9 @@ export POSTGRES_HOST_PORT="15432"
 export POSTGRES_USER="e2e_user"
 export POSTGRES_PASSWORD="e2e_test_password_only"
 export POSTGRES_DB="comnhalacanh_e2e"
+export DATABASE_URL="postgres://e2e_user:e2e_test_password_only@postgres:5432/comnhalacanh_e2e?sslmode=disable"
 export CHAT_MODE="local"
+export GOOGLE_WEB_CLIENT_ID="123456-ci.apps.googleusercontent.com"
 
 cleanup() {
     echo "==> Cleaning up isolated test project ${PROJECT}"
@@ -22,10 +24,24 @@ cleanup() {
 }
 trap cleanup EXIT
 
+assert_isolated_database_target() {
+    docker compose -p "${PROJECT}" --profile tools -f docker-compose.yml -f docker-compose.prod.yml config --format json |
+        python3 -c 'import json, os, sys, urllib.parse
+config = json.load(sys.stdin)
+expected = os.environ["DATABASE_URL"]
+for name in ("migrate", "import"):
+    service = config["services"][name]
+    actual = service.get("environment", {}).get("DATABASE_URL")
+    parsed = urllib.parse.urlparse(actual or "")
+    if actual != expected or parsed.hostname != "postgres" or parsed.path != "/comnhalacanh_e2e":
+        raise SystemExit("Refusing E2E write: resolved database target is not the isolated test database")
+print("Verified migrate and import use the isolated test database")'
+}
+
 echo "==> 1. Validate Compose configs across all modes"
 docker compose config --quiet
 docker compose -f docker-compose.yml -f docker-compose.prod.yml config --quiet
-DATABASE_URL="postgres://dummy:dummy@db.example.com:5432/dummy?sslmode=require" \
+    DATABASE_URL="postgres://dummy:dummy@db.example.com:5432/dummy?sslmode=require" \
     docker compose -f docker-compose.yml -f docker-compose.prod.external-db.yml config --quiet
 docker compose -f docker-compose.yml -f docker-compose.memory.yml config --quiet
 
@@ -41,6 +57,7 @@ if docker run --rm --entrypoint sh "${IMAGE_NAME}:${IMAGE_TAG}" -c 'ls -la /app/
 fi
 
 echo "==> 4. Start isolated PostgreSQL and verify migrations (idempotent)"
+assert_isolated_database_target
 docker compose -p "${PROJECT}" -f docker-compose.yml -f docker-compose.prod.yml up -d postgres
 docker compose -p "${PROJECT}" -f docker-compose.yml -f docker-compose.prod.yml run --rm migrate up
 docker compose -p "${PROJECT}" -f docker-compose.yml -f docker-compose.prod.yml run --rm migrate up
@@ -66,7 +83,37 @@ done
 echo "==> 7. Run API smoke tests"
 BASE_URL="http://127.0.0.1:${TEST_PORT}" sh scripts/smoke-test.sh
 
-echo "==> 8. Restart & recreate API container and verify data + SIGTERM"
+# A real configured auth service must read the migrated challenge table.
+curl -fsS -X POST "http://127.0.0.1:${TEST_PORT}/v1/auth/google/challenge" | grep -q '"challengeId"'
+auth_status=$(curl -sS -o /dev/null -w '%{http_code}' -X POST \
+    -H 'Content-Type: application/json' \
+    -d '{"idToken":"invalid","challengeId":"00000000-0000-4000-8000-000000000001"}' \
+    "http://127.0.0.1:${TEST_PORT}/v1/auth/google")
+[ "${auth_status}" = "401" ] || { echo "Invalid Google token was not rejected" >&2; exit 1; }
+
+echo "==> 8. Exercise email registration, login, profile, refresh, and logout"
+auth_email="docker-e2e-$(date +%s)-$$@example.test"
+auth_password="a sufficiently long e2e password"
+register_body="$(printf '{"displayName":"Docker E2E","email":"%s","password":"%s"}' "$auth_email" "$auth_password")"
+register_response="$(curl -fsS -X POST -H 'Content-Type: application/json' --data-binary "$register_body" "http://127.0.0.1:${TEST_PORT}/v1/auth/register")"
+printf '%s' "$register_response" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["user"]["emailVerified"] is False'
+me_response="$(curl -fsS -H "Authorization: Bearer $(printf '%s' "$register_response" | python3 -c 'import json,sys; print(json.load(sys.stdin)["accessToken"])')" "http://127.0.0.1:${TEST_PORT}/v1/me")"
+printf '%s' "$me_response" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["emailVerified"] is False'
+login_body="$(printf '{"email":"%s","password":"%s"}' "$auth_email" "$auth_password")"
+login_response="$(curl -fsS -X POST -H 'Content-Type: application/json' --data-binary "$login_body" "http://127.0.0.1:${TEST_PORT}/v1/auth/login")"
+refresh_token="$(printf '%s' "$login_response" | python3 -c 'import json,sys; print(json.load(sys.stdin)["refreshToken"])')"
+refresh_body="$(printf '{"refreshToken":"%s"}' "$refresh_token")"
+refresh_response="$(curl -fsS -X POST -H 'Content-Type: application/json' --data-binary "$refresh_body" "http://127.0.0.1:${TEST_PORT}/v1/auth/refresh")"
+rotated_refresh="$(printf '%s' "$refresh_response" | python3 -c 'import json,sys; print(json.load(sys.stdin)["refreshToken"])')"
+rotated_access="$(printf '%s' "$refresh_response" | python3 -c 'import json,sys; print(json.load(sys.stdin)["accessToken"])')"
+logout_body="$(printf '{"refreshToken":"%s"}' "$rotated_refresh")"
+logout_status="$(curl -sS -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' --data-binary "$logout_body" "http://127.0.0.1:${TEST_PORT}/v1/auth/logout")"
+[ "$logout_status" = "204" ] || { echo "Email session logout returned ${logout_status}, expected 204" >&2; exit 1; }
+me_after_logout="$(curl -sS -o /dev/null -w '%{http_code}' -H "Authorization: Bearer ${rotated_access}" "http://127.0.0.1:${TEST_PORT}/v1/me")"
+[ "$me_after_logout" = "401" ] || { echo "Logged-out access token returned ${me_after_logout}, expected 401" >&2; exit 1; }
+echo "PASS email registration, login, profile, refresh, and logout"
+
+echo "==> 9. Restart & recreate API container and verify data + SIGTERM"
 docker compose -p "${PROJECT}" -f docker-compose.yml -f docker-compose.prod.yml restart api
 docker compose -p "${PROJECT}" -f docker-compose.yml -f docker-compose.prod.yml logs --tail=50 api | grep -q "server stopped cleanly" || {
     echo "FAIL: expected clean SIGTERM shutdown log" >&2
@@ -75,7 +122,7 @@ docker compose -p "${PROJECT}" -f docker-compose.yml -f docker-compose.prod.yml 
 docker compose -p "${PROJECT}" -f docker-compose.yml -f docker-compose.prod.yml up -d --force-recreate api
 BASE_URL="http://127.0.0.1:${TEST_PORT}" sh scripts/smoke-test.sh
 
-echo "==> 9. Verify volume survives docker compose down"
+echo "==> 10. Verify volume survives docker compose down"
 docker compose -p "${PROJECT}" -f docker-compose.yml -f docker-compose.prod.yml down
 docker volume inspect "${PROJECT}_pgdata" >/dev/null
 

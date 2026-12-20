@@ -12,7 +12,7 @@ func TestLoadMigrations_RepoMigrations(t *testing.T) {
 	if err != nil {
 		t.Fatalf("LoadMigrations: %v", err)
 	}
-	if len(migrations) != 2 {
+	if len(migrations) != 4 {
 		t.Fatalf("expected catalog and auth migrations, got %d", len(migrations))
 	}
 	m := migrations[0]

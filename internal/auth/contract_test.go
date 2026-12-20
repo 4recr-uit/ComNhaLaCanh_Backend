@@ -68,11 +68,10 @@ func TestSharedWireModels(t *testing.T) {
 		t.Fatal(err)
 	}
 	models := map[string]func() any{
-		"RegisterRequest": func() any { return &RegisterRequest{} }, "LoginRequest": func() any { return &LoginRequest{} },
-		"VerifyEmailRequest": func() any { return &VerifyEmailRequest{} }, "ResendVerificationRequest": func() any { return &ResendVerificationRequest{} },
-		"RefreshRequest": func() any { return &RefreshRequest{} }, "RegistrationResponse": func() any { return &RegistrationResponse{} },
-		"VerificationResponse": func() any { return &VerificationResponse{} }, "ResendVerificationResponse": func() any { return &ResendVerificationResponse{} },
-		"LoginResponse": func() any { return &LoginResponse{} }, "TokenResponse": func() any { return &TokenResponse{} }, "AuthUser": func() any { return &User{} },
+		"GoogleChallenge": func() any { return &GoogleChallenge{} }, "GoogleLoginRequest": func() any { return &GoogleLoginRequest{} },
+		"RegisterRequest": func() any { return &RegisterRequest{} }, "LoginRequest": func() any { return &LoginRequest{} }, "EmailLoginRequest": func() any { return &LoginRequest{} },
+		"RefreshRequest": func() any { return &RefreshRequest{} },
+		"LoginResponse":  func() any { return &LoginResponse{} }, "TokenResponse": func() any { return &TokenResponse{} }, "AuthUser": func() any { return &User{} },
 	}
 	for _, tc := range fixture.Cases {
 		t.Run(tc.Operation, func(t *testing.T) {
@@ -108,4 +107,35 @@ func TestSharedWireModels(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestSharedAuthFixtureTokensAreCanonical(t *testing.T) {
+	data, err := os.ReadFile("../../contracts/auth-v1.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var fixture any
+	if err := json.Unmarshal(data, &fixture); err != nil {
+		t.Fatal(err)
+	}
+	var visit func(any, string)
+	visit = func(value any, parent string) {
+		switch current := value.(type) {
+		case map[string]any:
+			for key, child := range current {
+				if key == "accessToken" || key == "refreshToken" || key == "nonce" {
+					token, ok := child.(string)
+					if !ok || !validToken(token) {
+						t.Errorf("fixture field %s.%s is not a canonical 32-byte base64url token", parent, key)
+					}
+				}
+				visit(child, parent+"."+key)
+			}
+		case []any:
+			for _, child := range current {
+				visit(child, parent+"[]")
+			}
+		}
+	}
+	visit(fixture, "fixture")
 }

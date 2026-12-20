@@ -68,9 +68,13 @@ func withRecover(logger *slog.Logger, next http.Handler) http.Handler {
 func withSecurityAndCORS(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
+		if strings.HasPrefix(r.URL.Path, "/v1/auth/") || r.URL.Path == "/v1/me" {
+			w.Header().Set("Cache-Control", "no-store")
+			w.Header().Set("Pragma", "no-cache")
+		}
 		w.Header().Set("Access-Control-Allow-Origin", "*")
 		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, X-Request-Id")
+		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, X-Request-Id, Authorization")
 		if r.Method == http.MethodOptions {
 			w.WriteHeader(http.StatusNoContent)
 			return
@@ -95,7 +99,7 @@ func withSafeAccessLog(logger *slog.Logger, next http.Handler) http.Handler {
 	})
 }
 
-// RateLimiter implements a simple per-IP token-bucket rate limiter.
+// RateLimiter implements a simple per-key token-bucket rate limiter.
 type RateLimiter struct {
 	mu      sync.Mutex
 	buckets map[string]*tokenBucket
@@ -108,7 +112,7 @@ type tokenBucket struct {
 	last   time.Time
 }
 
-// NewRateLimiter creates a per-IP limiter allowing perMin requests per minute (<= 0 disables limiting).
+// NewRateLimiter creates a limiter allowing perMin requests per minute for each key (<= 0 disables limiting).
 func NewRateLimiter(perMin int) *RateLimiter {
 	return &RateLimiter{
 		buckets: make(map[string]*tokenBucket),
@@ -132,6 +136,16 @@ func (rl *RateLimiter) Allow(key string) (bool, int) {
 
 	b, ok := rl.buckets[key]
 	if !ok {
+		if len(rl.buckets) >= 4096 {
+			for existingKey, bucket := range rl.buckets {
+				if now.Sub(bucket.last) > 2*time.Minute {
+					delete(rl.buckets, existingKey)
+				}
+			}
+			if len(rl.buckets) >= 4096 {
+				return false, 60
+			}
+		}
 		b = &tokenBucket{tokens: capacity, last: now}
 		rl.buckets[key] = b
 	} else {

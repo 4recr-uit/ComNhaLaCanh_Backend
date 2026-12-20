@@ -1,10 +1,46 @@
 # Cơm Nhà Lá Cành · Backend Go
 
-## Nền tảng xác thực email — mốc 1 và 2
+## Xác thực email/password và Google
 
-Đã có hợp đồng 7 API auth trong `openapi.yaml`, schema PostgreSQL, migration runner,
-AuthStore (hồ sơ và credential), validation Unicode/email và Argon2id có giới hạn tài nguyên.
-Các handler đăng ký/đăng nhập, gửi email và cấp token thuộc mốc 3–4, **chưa được mở trên server**.
+Backend hỗ trợ đăng ký/đăng nhập email và đăng nhập Google. Đăng ký email tạo tài khoản
+và phiên ngay, không gửi email xác nhận. Google dùng challenge/nonce dùng một lần,
+xác minh ID token bằng thư viện Google, tài khoản theo Google `sub`, access/refresh token,
+rotation, thu hồi phiên và `/v1/me`. Cần PostgreSQL và migration `000004_email_password_accounts`;
+Google còn cần migration `000003_google_auth` và `GOOGLE_WEB_CLIENT_ID`. Thiếu Web Client ID chỉ tắt Google auth.
+Xem [luồng, cấu hình, kiểm thử và giới hạn](docs/AUTH_GOOGLE.md).
+
+Đặt cùng OAuth **Web Client ID** với Android trong `.env` (local Docker) hoặc
+`.env.production` (server):
+
+```dotenv
+GOOGLE_WEB_CLIENT_ID=867293487666-14fvppmk4a55a2lqj469fqjg9p8tike2.apps.googleusercontent.com
+```
+
+Các file `.env.example` và `.env.production.example` đã chứa giá trị này.
+Với file môi trường đã tồn tại, chỉ thêm/cập nhật dòng trên, giữ nguyên các cấu hình khác.
+`docker-compose.yml` truyền biến vào service `api`; đây là audience (`aud`) mà
+Go chấp nhận khi kiểm tra Google ID token. Không lấy audience mong đợi từ request
+Android. Client ID là thông tin công khai; luồng này không dùng Google Client secret.
+
+CD hiện dùng Compose và `.env.production` có sẵn trên server, không tự đồng bộ chúng.
+Trước khi triển khai Google login, cập nhật `docker-compose.yml` trên server để có
+dòng `GOOGLE_WEB_CLIENT_ID: ${GOOGLE_WEB_CLIENT_ID:-}` dưới `services.api.environment`,
+và thêm giá trị vào `.env.production`. Container phải được tạo lại qua quy trình deploy
+để nhận môi trường mới; chỉ restart container không cập nhật biến. Không ghi đè
+`.env.production` bằng file example và không commit file môi trường thực tế.
+
+Khi chạy Go trực tiếp, đặt biến môi trường của tiến trình; `go run` không tự đọc `.env`:
+
+```powershell
+$env:GOOGLE_WEB_CLIENT_ID="867293487666-14fvppmk4a55a2lqj469fqjg9p8tike2.apps.googleusercontent.com"
+go run ./cmd/api
+```
+
+## Đăng ký, đăng nhập email và phiên chung
+
+Contract, migration và handler email đã có trong `openapi.yaml` và `internal/httpapi/auth.go`.
+`POST /v1/auth/register` tạo tài khoản chưa xác minh và phiên trong một transaction;
+`POST /v1/auth/login` dùng cùng session store với Google. Lỗi email không tồn tại và mật khẩu sai giống nhau.
 Chi tiết: [kế hoạch](docs/AUTH_EMAIL_PLAN.md), [contract và fixture](contracts/README.md).
 
 Sau khi cấu hình `DATABASE_URL`, chạy migration trước khi dùng các bảng tài khoản:
