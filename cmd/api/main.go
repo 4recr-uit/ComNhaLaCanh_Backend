@@ -14,6 +14,7 @@ import (
 	"syscall"
 	"time"
 
+	"comnhalacanh-backend/internal/auth"
 	"comnhalacanh-backend/internal/catalog"
 	"comnhalacanh-backend/internal/chat"
 	"comnhalacanh-backend/internal/database"
@@ -95,7 +96,24 @@ func main() {
 		logger.Info("chat client initialized", "mode", "local")
 	}
 
+	var authService httpapi.AuthService
+	if pool != nil {
+		var verifier auth.GoogleVerifier
+		if clientID := strings.TrimSpace(os.Getenv("GOOGLE_WEB_CLIENT_ID")); clientID != "" {
+			verifier, err = auth.NewGoogleTokenVerifier(ctx, clientID)
+			if err != nil {
+				logger.Error("invalid GOOGLE_WEB_CLIENT_ID configuration")
+				os.Exit(1)
+			}
+		} else {
+			logger.Warn("Google authentication disabled: GOOGLE_WEB_CLIENT_ID is empty")
+		}
+		authService = auth.NewService(auth.NewPostgresStore(pool), verifier)
+	} else if strings.TrimSpace(os.Getenv("GOOGLE_WEB_CLIENT_ID")) != "" {
+		logger.Warn("Authentication disabled: PostgreSQL is required")
+	}
 	handler := httpapi.NewHandler(httpapi.ServerConfig{
+		Auth:       authService,
 		Store:      store,
 		ChatClient: chatClient,
 		RatePerMin: ratePerMin,

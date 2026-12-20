@@ -1,4 +1,4 @@
-# Email auth contract — milestones 1–2
+# Authentication contract — Google login and sessions
 
 `openapi.yaml` is the wire contract. `auth-v1.json` contains synthetic request/response
 examples consumed by Go model tests and Android MockWebServer tests. `auth-policy.json`
@@ -13,11 +13,14 @@ python -m pip install -r scripts/requirements-contract.txt
 python scripts/validate_auth_contract.py --android ../ComNhaLaCanh
 ```
 
-Auth handlers are intentionally not mounted yet. The OpenAPI operations are marked
-`planned-milestone-3` / `planned-milestone-4`; account creation from the app is not live.
-No fake successful endpoint or default in-memory user store is provided.
+Google challenge/login, refresh, logout and me are implemented with PostgreSQL.
+Email registration/login contracts now describe direct account creation and shared sessions;
+their handlers are the next implementation milestone. Email verification/OTP operations
+were removed. See [AUTH_GOOGLE.md](../docs/AUTH_GOOGLE.md).
+The Google token in the fixture is synthetic; only tests replace the external verifier.
+Runtime never accepts a mock token and has no in-memory authentication fallback.
 
-## Verification screen contract for milestone 3
+## Email verification proposal (not in current scope)
 
 - Email summary, six-digit input, confirm button, resend button and back/change-email action.
 - Deadline-based countdown survives recreation; password/OTP are not saved.

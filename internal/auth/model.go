@@ -17,13 +17,12 @@ type EmailAccount struct {
 	PasswordUpdatedAt time.Time
 }
 
-// VerifiedEmailUser is an internal persistence input, never an HTTP request.
-// The registration service must establish mailbox ownership before constructing it.
-type VerifiedEmailUser struct {
+// EmailUser is an internal persistence input, never an HTTP request.
+// Email registration does not verify mailbox ownership in the current product scope.
+type EmailUser struct {
 	DisplayName  string
 	Email        string
 	PasswordHash string
-	VerifiedAt   time.Time
 }
 
 type RegisterRequest struct {
@@ -35,30 +34,10 @@ type LoginRequest struct {
 	Email    string `json:"email"`
 	Password string `json:"password"`
 }
-type VerifyEmailRequest struct {
-	RegistrationID string `json:"registrationId"`
-	Code           string `json:"code"`
-}
-type ResendVerificationRequest struct {
-	RegistrationID string `json:"registrationId"`
-}
 type RefreshRequest struct {
 	RefreshToken string `json:"refreshToken"`
 }
 type LogoutRequest = RefreshRequest
-type RegistrationResponse struct {
-	RegistrationID string `json:"registrationId"`
-	ExpiresIn      int    `json:"expiresIn"`
-	ResendAfter    int    `json:"resendAfter"`
-	Message        string `json:"message"`
-}
-type ResendVerificationResponse struct {
-	ExpiresIn   int `json:"expiresIn"`
-	ResendAfter int `json:"resendAfter"`
-}
-type VerificationResponse struct {
-	Status string `json:"status"`
-}
 type TokenResponse struct {
 	TokenType        string    `json:"tokenType"`
 	AccessToken      string    `json:"accessToken"`

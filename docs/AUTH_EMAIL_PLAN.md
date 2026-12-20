@@ -1,6 +1,12 @@
 # Kế hoạch xác thực email — Go backend và Android
 
-Ngày lập: 18/12/2026. Trạng thái: đã triển khai nền tảng mốc 1–2; handler xác thực và luồng tài khoản trong app thuộc mốc 3–5.
+> Kế hoạch OTP bên dưới là tài liệu lịch sử và đã được thay thế. Phạm vi hiện tại giữ đăng nhập
+> Google, đồng thời bổ sung đăng ký/đăng nhập email và mật khẩu, không gửi email xác nhận.
+> Mốc 1 (contract), mốc 2 (migration/AuthStore) và handler backend mốc 3 đã hoàn tất.
+> Android UI và ghép luồng vào app thuộc các mốc tiếp theo. Xem [AUTH_GOOGLE.md](AUTH_GOOGLE.md)
+> về Google login và phiên dùng chung hiện có.
+
+Ngày lập kế hoạch ban đầu: 18/12/2026. Phần còn lại dưới đây mô tả thiết kế email/OTP cũ.
 
 ## 1. Mục tiêu và phạm vi
 

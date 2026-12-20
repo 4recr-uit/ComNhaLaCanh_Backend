@@ -86,7 +86,7 @@ Reverse Proxy / Cloud Ingress (Nginx / Caddy / Traefik / Cloudflare Tunnel)
 | `QWEN_MODEL` | `qwen3.8-flash-next` | Dùng cho `IQ3_XXS` và `IQ3_S`. Với `4B`, đặt `qwen3-4b-instruct-2507`. |
 | `QWEN_TIMEOUT_SECONDS` | `20` | Timeout gọi Qwen inference. |
 | `HTTP_WRITE_TIMEOUT_SECONDS` | `30` | WriteTimeout của Go HTTP server (tự nâng lên tối thiểu `QWEN_TIMEOUT_SECONDS + 10` nếu cần). |
-| `RATE_LIMIT_PER_MIN` | `120` | Giới hạn request/phút theo IP (`/healthz` và `/readyz` được miễn trừ). |
+| `RATE_LIMIT_PER_MIN` | `120` | Giới hạn request/phút theo IP (`/healthz` và `/readyz` được miễn trừ). Auth routes có bucket riêng; `/v1/me` được giới hạn riêng theo hash Bearer token để nhiều thiết bị sau cùng reverse proxy không chia một quota profile chung. |
 | `DB_CONNECT_RETRIES` | `5` | Số lần thử kết nối lại PostgreSQL khi khởi động. |
 
 Khi đổi model, kiểm tra `QWEN_MODEL` trong shell và `.env.production`. Giá trị trong shell được ưu tiên. Tên phải khớp chính xác với `id` do `GET /v1/models` của gateway AI trả về khi xác thực bằng Bearer token. Sau khi cập nhật cấu hình, chạy lại `up -d api` với cùng tệp Compose và `--env-file` đã dùng khi triển khai.
@@ -563,6 +563,14 @@ Thực hiện tuần tự từng bước dưới đây khi chuyển từ binary/
 ---
 
 ## Checklist Deploy Nhanh (Khi SSH vào Cloud Server)
+
+Email/password: chạy migration `000004_email_password_accounts` trước API mới.
+Google login: thêm `GOOGLE_WEB_CLIENT_ID` vào `.env.production`, đồng bộ dòng truyền
+biến này trong `services.api.environment` của `docker-compose.yml` trên server.
+CD không tự đồng bộ hai file này. Chạy migration `000003_google_auth` và `000004_email_password_accounts` trước API mới;
+không sửa migrations 1–2. Cho phép outbound HTTPS tới Google và giữ đồng hồ server đúng.
+Sau deploy kiểm tra `POST /v1/auth/google/challenge` trả 200/no-store rồi thử đăng nhập
+trên APK có đúng chứng chỉ Google Cloud. Chi tiết: [AUTH_GOOGLE.md](docs/AUTH_GOOGLE.md).
 
 - [ ] `git status` / kiểm tra đúng phiên bản mã nguồn & `migrations/`
 - [ ] Tạo `.env.production` từ `.env.production.example` (`chmod 600 .env.production`), đặt `IMAGE_TAG=<version>`, `STORAGE_MODE=postgres`

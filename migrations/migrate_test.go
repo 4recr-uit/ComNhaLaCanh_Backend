@@ -10,7 +10,7 @@ import (
 
 func TestEmbeddedMigrationValidation(t *testing.T) {
 	list, err := Embedded()
-	if err != nil || len(list) != 2 {
+	if err != nil || len(list) != 4 {
 		t.Fatalf("embedded scripts: %v, count %d", err, len(list))
 	}
 	if err := validate(list); err != nil {
@@ -53,7 +53,7 @@ func TestPostgresFreshExistingIdempotencyAndChecksum(t *testing.T) {
 				t.Fatal("idempotency across line endings: ", err)
 			}
 			var count int
-			if err := pool.QueryRow(ctx, `SELECT count(*) FROM schema_migrations`).Scan(&count); err != nil || count != 2 {
+			if err := pool.QueryRow(ctx, `SELECT count(*) FROM schema_migrations`).Scan(&count); err != nil || count != len(list) {
 				t.Fatalf("migration history count %d: %v", count, err)
 			}
 			if existing {

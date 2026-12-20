@@ -18,16 +18,9 @@ var _ Store = (*PostgresStore)(nil)
 
 func NewPostgresStore(pool *pgxpool.Pool) *PostgresStore { return &PostgresStore{pool: pool} }
 
-// CreateVerifiedEmailUser atomically writes the profile and password credential.
-func (s *PostgresStore) CreateVerifiedEmailUser(ctx context.Context, input VerifiedEmailUser) (User, error) {
-	if !ValidDisplayName(input.DisplayName) || !ValidEmail(input.Email) || input.VerifiedAt.IsZero() {
-		return User{}, ErrInvalidAccount
-	}
-	if _, err := parseHash(input.PasswordHash); err != nil {
-		return User{}, ErrInvalidHash
-	}
-	id, err := newID()
-	if err != nil {
+// CreateEmailUser atomically writes an unverified profile and its password credential.
+func (s *PostgresStore) CreateEmailUser(ctx context.Context, input EmailUser) (User, error) {
+	if err := validateEmailUser(input); err != nil {
 		return User{}, err
 	}
 	tx, err := s.pool.Begin(ctx)
@@ -35,16 +28,38 @@ func (s *PostgresStore) CreateVerifiedEmailUser(ctx context.Context, input Verif
 		return User{}, err
 	}
 	defer func() { _ = tx.Rollback(context.Background()) }()
-	user := User{ID: id, Email: strings.TrimSpace(input.Email), DisplayName: strings.TrimSpace(input.DisplayName), EmailVerified: true, Status: "active"}
+	user, err := insertEmailUser(ctx, tx, input)
+	if err != nil {
+		return User{}, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return User{}, err
+	}
+	return user, nil
+}
+
+func validateEmailUser(input EmailUser) error {
+	if !ValidDisplayName(input.DisplayName) || !ValidEmail(input.Email) {
+		return ErrInvalidAccount
+	}
+	if _, err := parseHash(input.PasswordHash); err != nil {
+		return ErrInvalidHash
+	}
+	return nil
+}
+
+func insertEmailUser(ctx context.Context, tx pgx.Tx, input EmailUser) (User, error) {
+	id, err := newID()
+	if err != nil {
+		return User{}, err
+	}
+	user := User{ID: id, Email: strings.TrimSpace(input.Email), DisplayName: strings.TrimSpace(input.DisplayName), EmailVerified: false, Status: "active"}
 	err = tx.QueryRow(ctx, `INSERT INTO users(id,email,email_normalized,display_name,email_verified_at)
-		VALUES($1,$2,$3,$4,$5) RETURNING created_at`, id, user.Email, NormalizeEmail(input.Email), user.DisplayName, input.VerifiedAt).Scan(&user.CreatedAt)
+		VALUES($1,$2,$3,$4,NULL) RETURNING created_at`, id, user.Email, NormalizeEmail(input.Email), user.DisplayName).Scan(&user.CreatedAt)
 	if err != nil {
 		return User{}, mapStoreError(err)
 	}
 	if _, err = tx.Exec(ctx, `INSERT INTO email_credentials(user_id,password_hash) VALUES($1,$2)`, id, input.PasswordHash); err != nil {
-		return User{}, err
-	}
-	if err := tx.Commit(ctx); err != nil {
 		return User{}, err
 	}
 	return user, nil

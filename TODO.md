@@ -2,23 +2,23 @@
 
 **Mục tiêu đầu tiên** là để người dùng đăng ký bằng email, đăng nhập lại và xem đúng hồ sơ của mình. Khách vẫn có thể tìm món và dùng tủ lạnh khi máy AI tắt.
 
-[TODO Android](https://github.com/4recr-uit/ComNhaLaCanh/blob/feat/auth/TODO.md) dùng cùng thứ tự triển khai. Hợp đồng email đã chốt trong [OpenAPI](openapi.yaml) và [kế hoạch](docs/AUTH_EMAIL_PLAN.md); handler chưa có trong [router](internal/httpapi/server.go). Mốc 1–2 đã có nền tảng; tiếp theo là đăng ký/xác minh email ở mốc 3.
+[TODO Android](https://github.com/4recr-uit/ComNhaLaCanh/blob/feat/auth/TODO.md) dùng cùng thứ tự triển khai. Hợp đồng email/password và Google đã chốt trong [OpenAPI](openapi.yaml). Backend mốc 3 đã có handler đăng ký/đăng nhập email và dùng chung phiên; bước tiếp theo là nối đầy đủ giao diện Android.
 
 ## P0 · Đăng ký, đăng nhập và quản lý phiên
 
-- [x] **BE-01 · Hợp đồng API.** Đã chốt register/verify-email/resend-verification/login/refresh/logout/me trong OpenAPI và fixture. Tạo tài khoản sau xác minh email; xác minh xong quay về đăng nhập. Phản hồi đăng ký dùng cùng dạng cho email đã tồn tại.
-- [x] **BE-02 · PostgreSQL.** Migration 2, AuthStore và kiểm thử PostgreSQL đã có. CLI và test dùng chung engine checksum; có chuyển đổi tường minh từ lịch sử Docker version/dirty.
-- [ ] **BE-03 · Đăng ký.** Kiểm tra tên, email và mật khẩu tại server. Dùng bộ băm Argon2id đã có; bổ sung challenge OTP, sender, verify/resend, blocklist và throttling. Thử hai yêu cầu đăng ký cùng email đồng thời và xác nhận chỉ tạo một tài khoản.
-- [ ] **BE-04 · Đăng nhập và hồ sơ.** Xác minh mật khẩu, cấp access token và refresh token. Xác thực Bearer trên `/v1/me` và lấy ID người dùng từ phiên. Chỉ trả các trường hồ sơ đã công bố. Giữ nguyên quyền truy cập khách cho các API nấu ăn hiện có.
-- [ ] **BE-05 · Làm mới và đăng xuất.** Lưu bản băm của refresh token, thay token trong một giao dịch khi làm mới, xử lý việc dùng lại token cũ. Thu hồi phiên khi đăng xuất. Kiểm thử token hết hạn, token sai và hai lượt làm mới đồng thời.
-- [ ] **BE-06 · Vận hành.** Dùng opaque token ngẫu nhiên theo contract; cấu hình secret HMAC OTP và thời hạn token qua biến môi trường của service `api`. Bổ sung giá trị mẫu vào tệp cấu hình, giới hạn tần suất đăng nhập và rà soát log để loại mật khẩu, token và mã khôi phục. Cập nhật [hướng dẫn triển khai](DEPLOYMENT.md).
+- [x] **BE-01 · Hợp đồng API.** Đã chốt đăng ký/đăng nhập email, Google challenge/login, refresh/logout/me. Đăng ký email tạo tài khoản ngay, `emailVerified=false`; email đã được dùng trả 409, không tự liên kết provider.
+- [x] **BE-02 · PostgreSQL/AuthStore.** Migration 000004 cho phép tài khoản email chưa xác minh; `CreateEmailUser` lưu user và Argon2id credential trong một transaction. Giữ nguyên migration 1–3 và lịch sử checksum; email chuẩn hóa có UNIQUE.
+- [x] **BE-03 · Đăng ký email.** Kiểm tra tên/email/mật khẩu, băm Argon2id, tạo user và phiên trong một transaction. Không gửi email xác nhận; conflict không liên kết provider.
+- [x] **BE-04 · Đăng nhập email.** Xác minh mật khẩu; email không tồn tại và sai mật khẩu cùng trả 401. Giữ Bearer `/v1/me` và API nấu ăn công khai.
+- [x] **BE-05 · Phiên chung.** Email và Google dùng chung refresh rotation, reuse detection, logout và access validation; giữ giới hạn 10 phiên/user.
+- [ ] **BE-06 · Vận hành.** Register/login bị giới hạn 10 yêu cầu/phút theo cặp peer IP/email đã chuẩn hóa; auth operations có bucket theo socket peer, còn `/v1/me` có bucket riêng theo hash Bearer token để polling hồ sơ không chiếm quota login/refresh. Rà soát limiter phân tán và proxy tin cậy khi scale nhiều API instance; không cần mail sender hay OTP secret.
 
-**Nghiệm thu P0** — Chạy `go test ./...` và `go vet ./...`. Trên PostgreSQL thử nghiệm, kiểm tra đăng ký → đọc hồ sơ → làm mới phiên → đăng xuất → từ chối refresh token cũ. Kiểm tra tài khoản A không đọc được hồ sơ B. Chạy lại tìm món và gợi ý ở chế độ khách khi Qwen tắt.
+**Nghiệm thu P0** — Chạy `go test ./...` và `go vet ./...`. Trên PostgreSQL thử nghiệm, kiểm tra email register → login → `/v1/me` → refresh → logout; kiểm tra tài khoản A không đọc hồ sơ B và email trùng không liên kết Google. Chạy lại tìm món/gợi ý khách và Google login.
 
-## P1 · Khôi phục tài khoản và đăng nhập Google
+## P1 · Khôi phục tài khoản và mở rộng xác thực
 
 - [ ] **BE-07 · Quên mật khẩu.** Đặc tả và triển khai `POST /v1/auth/forgot-password` và `POST /v1/auth/reset-password`. Trả cùng thông báo cho email có và chưa có tài khoản. Gửi liên kết có thời hạn qua dịch vụ email, kiểm thử mã hết hạn và mã đã dùng, thu hồi phiên cũ khi đổi mật khẩu.
-- [ ] **BE-08 · Google.** Đặc tả `POST /v1/auth/google`. Xác minh ID token phía server, liên kết bằng định danh Google và thống nhất cách xử lý khi email trùng tài khoản hiện hữu. Kiểm thử token sai ứng dụng và thao tác hủy.
+- [x] **BE-08 · Google.** Đã có challenge/nonce dùng một lần, xác minh ID token phía server, định danh theo Google `sub` và session store dùng chung. Email trùng tài khoản khác provider trả conflict, không tự liên kết.
 
 ## P2 · Đồng bộ dữ liệu cá nhân
 
@@ -28,5 +28,5 @@
 
 ## Việc còn lại từ đợt tích hợp API nấu ăn
 
-- [ ] **BE-12 · Cô lập kiểm thử Docker.** Trong hai script `scripts/verify-docker-e2e.*`, cố định đích DB thử nghiệm và kiểm tra đích trước khi chạy migration hoặc import. Dùng URL giả để kiểm tra trường hợp shell hoặc `.env` đã có `DATABASE_URL`.
+- [x] **BE-12 · Cô lập kiểm thử Docker.** Hai script đặt DSN test tường minh, kiểm tra cấu hình Compose đã resolve cho `migrate` và `import` trước khi ghi DB; Docker E2E thêm register → login → `/me` → refresh → logout.
 - [ ] **BE-13 · Bếp AI.** Khi chủ máy bật lại Qwen, đối chiếu model thực tế với `QWEN_MODEL` rồi kiểm thử `POST /v1/chat` và `turnId`. Khi AI tắt, kiểm thử lỗi 503 bằng mock và xác nhận các API khác vẫn hoạt động.

@@ -5,13 +5,12 @@ import (
 	"errors"
 	"sync"
 	"testing"
-	"time"
 
 	"comnhalacanh-backend/internal/testdb"
 	"comnhalacanh-backend/migrations"
 )
 
-func TestPostgresAccountPersistenceAndConcurrentDuplicate(t *testing.T) {
+func TestPostgresEmailAccountPersistenceAndConcurrentDuplicate(t *testing.T) {
 	pool := testdb.New(t)
 	ctx := context.Background()
 	scripts, _ := migrations.Embedded()
@@ -23,13 +22,13 @@ func TestPostgresAccountPersistenceAndConcurrentDuplicate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	input := VerifiedEmailUser{DisplayName: " Nguyễn An ", Email: " An+Kitchen@Example.com ", PasswordHash: hash, VerifiedAt: time.Now()}
+	input := EmailUser{DisplayName: " Nguyễn An ", Email: " An+Kitchen@Example.com ", PasswordHash: hash}
 	store := NewPostgresStore(pool)
 	var wg sync.WaitGroup
 	results := make(chan error, 8)
 	for i := 0; i < 8; i++ {
 		wg.Add(1)
-		go func() { defer wg.Done(); _, err := store.CreateVerifiedEmailUser(ctx, input); results <- err }()
+		go func() { defer wg.Done(); _, err := store.CreateEmailUser(ctx, input); results <- err }()
 	}
 	wg.Wait()
 	close(results)
@@ -48,7 +47,7 @@ func TestPostgresAccountPersistenceAndConcurrentDuplicate(t *testing.T) {
 	}
 	// New store instance retrieves the same persistent credential, including normalized email.
 	account, err := NewPostgresStore(pool).FindEmailAccount(ctx, "AN+KITCHEN@example.com")
-	if err != nil || account.User.DisplayName != "Nguyễn An" || !account.User.EmailVerified {
+	if err != nil || account.User.DisplayName != "Nguyễn An" || account.User.EmailVerified {
 		t.Fatalf("account lookup: %+v %v", account.User, err)
 	}
 	if ok, err := hasher.Verify(ctx, "bếp nhà của chúng ta", account.PasswordHash); err != nil || !ok {
@@ -85,7 +84,7 @@ func TestPostgresCredentialFailureRollsBackProfile(t *testing.T) {
 	CREATE TRIGGER reject_credential BEFORE INSERT ON email_credentials FOR EACH ROW EXECUTE FUNCTION reject_test_credential()`); err != nil {
 		t.Fatal(err)
 	}
-	_, err = NewPostgresStore(pool).CreateVerifiedEmailUser(ctx, VerifiedEmailUser{DisplayName: "An", Email: "an@example.com", PasswordHash: hash, VerifiedAt: time.Now()})
+	_, err = NewPostgresStore(pool).CreateEmailUser(ctx, EmailUser{DisplayName: "An", Email: "an@example.com", PasswordHash: hash})
 	if err == nil {
 		t.Fatal("expected credential write failure")
 	}

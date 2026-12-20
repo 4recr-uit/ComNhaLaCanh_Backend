@@ -4,6 +4,8 @@ param(
 
 $ErrorActionPreference = "Stop"
 $Project = "comnhalacanh_e2e_test"
+$PreviousDatabaseUrl = $env:DATABASE_URL
+$TestDatabaseUrl = "postgres://e2e_user:e2e_test_password_only@postgres:5432/comnhalacanh_e2e?sslmode=disable"
 
 $env:IMAGE_NAME = if ($env:IMAGE_NAME) { $env:IMAGE_NAME } else { "comnhalacanh-backend" }
 $env:IMAGE_TAG = "e2e-test"
@@ -14,16 +16,34 @@ $env:POSTGRES_HOST_PORT = "15432"
 $env:POSTGRES_USER = "e2e_user"
 $env:POSTGRES_PASSWORD = "e2e_test_password_only"
 $env:POSTGRES_DB = "comnhalacanh_e2e"
+$env:DATABASE_URL = $TestDatabaseUrl
 $env:CHAT_MODE = "local"
+
+function Assert-E2eDatabaseTarget {
+    $resolvedText = docker compose -p $Project --profile tools -f docker-compose.yml -f docker-compose.prod.yml config --format json
+    if ($LASTEXITCODE -ne 0) { throw "Could not resolve the isolated Docker Compose configuration" }
+    $resolved = ($resolvedText -join "`n") | ConvertFrom-Json
+    foreach ($serviceName in @("migrate", "import")) {
+        $service = $resolved.services.PSObject.Properties[$serviceName].Value
+        $actual = $service.environment.DATABASE_URL
+        if ($actual -ne $TestDatabaseUrl) {
+            throw "Refusing E2E write: resolved database target is not the isolated test database"
+        }
+        $uri = [Uri]$actual
+        if ($uri.Host -ne "postgres" -or $uri.Port -ne 5432 -or $uri.AbsolutePath -ne "/comnhalacanh_e2e") {
+            throw "Refusing E2E write: resolved database target is not the isolated test database"
+        }
+    }
+    Write-Host "Verified migrate and import use the isolated test database"
+}
 
 try {
     Write-Host "==> 1. Validate Compose configs across all modes"
     docker compose config --quiet
     docker compose -f docker-compose.yml -f docker-compose.prod.yml config --quiet
-    $prevDbUrl = $env:DATABASE_URL
     $env:DATABASE_URL = "postgres://dummy:dummy@db.example.com:5432/dummy?sslmode=require"
     docker compose -f docker-compose.yml -f docker-compose.prod.external-db.yml config --quiet
-    $env:DATABASE_URL = $prevDbUrl
+    $env:DATABASE_URL = $TestDatabaseUrl
     docker compose -f docker-compose.yml -f docker-compose.memory.yml config --quiet
 
     Write-Host "==> 2. Build Docker image"
@@ -34,6 +54,7 @@ try {
     if ($uid -ne "10001") { throw "Expected UID 10001, got $uid" }
 
     Write-Host "==> 4. Start isolated PostgreSQL and verify migrations"
+    Assert-E2eDatabaseTarget
     docker compose -p $Project -f docker-compose.yml -f docker-compose.prod.yml up -d postgres
     docker compose -p $Project -f docker-compose.yml -f docker-compose.prod.yml run --rm migrate up
     docker compose -p $Project -f docker-compose.yml -f docker-compose.prod.yml run --rm migrate up
@@ -57,7 +78,30 @@ try {
     Write-Host "==> 7. Run API smoke tests"
     & "$PSScriptRoot\smoke-test.ps1" -BaseUrl "http://127.0.0.1:$TestPort"
 
-    Write-Host "==> 8. Restart API and verify volume survives down"
+    Write-Host "==> 8. Exercise email registration, login, profile, refresh, and logout"
+    $authEmail = "docker-e2e-$([guid]::NewGuid().ToString('N'))@example.test"
+    $authPassword = "a sufficiently long e2e password"
+    $registerBody = @{ displayName = "Docker E2E"; email = $authEmail; password = $authPassword } | ConvertTo-Json -Compress
+    $registered = Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:$TestPort/v1/auth/register" -ContentType "application/json" -Body $registerBody -TimeoutSec 10
+    if ($registered.user.emailVerified) { throw "Email E2E account unexpectedly reports verified email" }
+    $profile = Invoke-RestMethod -Method Get -Uri "http://127.0.0.1:$TestPort/v1/me" -Headers @{ Authorization = "Bearer $($registered.accessToken)" } -TimeoutSec 10
+    if ($profile.email -ne $authEmail -or $profile.emailVerified) { throw "Registered account profile does not match" }
+    $loginBody = @{ email = $authEmail; password = $authPassword } | ConvertTo-Json -Compress
+    $loggedIn = Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:$TestPort/v1/auth/login" -ContentType "application/json" -Body $loginBody -TimeoutSec 10
+    $refreshBody = @{ refreshToken = $loggedIn.refreshToken } | ConvertTo-Json -Compress
+    $rotated = Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:$TestPort/v1/auth/refresh" -ContentType "application/json" -Body $refreshBody -TimeoutSec 10
+    $logoutBody = @{ refreshToken = $rotated.refreshToken } | ConvertTo-Json -Compress
+    Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:$TestPort/v1/auth/logout" -ContentType "application/json" -Body $logoutBody -TimeoutSec 10 | Out-Null
+    $profileRejected = $false
+    try {
+        Invoke-RestMethod -Method Get -Uri "http://127.0.0.1:$TestPort/v1/me" -Headers @{ Authorization = "Bearer $($rotated.accessToken)" } -TimeoutSec 10 | Out-Null
+    } catch {
+        if ($_.Exception.Response -and [int]$_.Exception.Response.StatusCode -eq 401) { $profileRejected = $true } else { throw }
+    }
+    if (-not $profileRejected) { throw "Logged-out access token still reads /v1/me" }
+    Write-Host "PASS email registration, login, profile, refresh, and logout"
+
+    Write-Host "==> 9. Restart API and verify volume survives down"
     docker compose -p $Project -f docker-compose.yml -f docker-compose.prod.yml restart api
     docker compose -p $Project -f docker-compose.yml -f docker-compose.prod.yml down
     docker volume inspect "${Project}_pgdata" | Out-Null
@@ -66,5 +110,9 @@ try {
 }
 finally {
     Write-Host "==> Cleaning up isolated test project $Project"
-    docker compose -p $Project -f docker-compose.yml -f docker-compose.prod.yml down -v --remove-orphans | Out-Null
+    try {
+        docker compose -p $Project -f docker-compose.yml -f docker-compose.prod.yml down -v --remove-orphans | Out-Null
+    } finally {
+        $env:DATABASE_URL = $PreviousDatabaseUrl
+    }
 }

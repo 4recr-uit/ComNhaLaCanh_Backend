@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"fmt"
 	"regexp"
 	"strings"
 	"time"
@@ -8,17 +9,20 @@ import (
 	"unicode/utf8"
 )
 
+type ValidationError struct{ FieldErrors map[string]string }
+
+func (e *ValidationError) Error() string {
+	return fmt.Sprintf("invalid authentication input: %d field errors", len(e.FieldErrors))
+}
+func (e *ValidationError) Unwrap() error { return ErrInvalidInput }
+
 const (
-	MinPasswordLength       = 15
-	MaxPasswordLength       = 128
-	MaxDisplayNameLength    = 100
-	MaxEmailLength          = 254
-	AccessTokenTTL          = 15 * time.Minute
-	SessionTTL              = 30 * 24 * time.Hour
-	VerificationTTL         = 10 * time.Minute
-	RegistrationTTL         = 30 * time.Minute
-	ResendCooldown          = time.Minute
-	MaxVerificationAttempts = 5
+	MinPasswordLength    = 15
+	MaxPasswordLength    = 128
+	MaxDisplayNameLength = 100
+	MaxEmailLength       = 254
+	AccessTokenTTL       = 15 * time.Minute
+	SessionTTL           = 30 * 24 * time.Hour
 )
 
 // This application deliberately treats ASCII email addresses case-insensitively.
