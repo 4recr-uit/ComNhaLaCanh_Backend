@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/netip"
 	"strings"
 	"sync"
 	"time"
@@ -70,7 +71,7 @@ func withSecurityAndCORS(next http.Handler) http.Handler {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Access-Control-Allow-Origin", "*")
 		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, X-Request-Id")
+		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, X-Request-Id, Authorization")
 		if r.Method == http.MethodOptions {
 			w.WriteHeader(http.StatusNoContent)
 			return
@@ -155,13 +156,17 @@ func isHealthEndpoint(path string) bool {
 	return path == "/healthz" || path == "/readyz"
 }
 
-func withRateLimit(rl *RateLimiter, next http.Handler) http.Handler {
+func isAuthEndpoint(path string) bool {
+	return strings.HasPrefix(path, "/v1/auth/") || path == "/v1/me"
+}
+
+func withRateLimit(rl *RateLimiter, proxies trustedProxyList, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if isHealthEndpoint(r.URL.Path) {
+		if isHealthEndpoint(r.URL.Path) || isAuthEndpoint(r.URL.Path) {
 			next.ServeHTTP(w, r)
 			return
 		}
-		ip := clientIP(r)
+		ip := proxies.clientIP(r)
 		if ok, retryAfter := rl.Allow(ip); !ok {
 			w.Header().Set("Retry-After", itoa(retryAfter))
 			writeError(w, r, http.StatusTooManyRequests, CodeRateLimited, "Bạn thao tác hơi nhanh, vui lòng thử lại sau ít giây.", nil, true)
@@ -171,15 +176,63 @@ func withRateLimit(rl *RateLimiter, next http.Handler) http.Handler {
 	})
 }
 
-func clientIP(r *http.Request) string {
-	if fwd := strings.TrimSpace(r.Header.Get("X-Forwarded-For")); fwd != "" {
-		if idx := strings.IndexByte(fwd, ','); idx >= 0 {
-			return strings.TrimSpace(fwd[:idx])
+type trustedProxyList []netip.Prefix
+
+func parseTrustedProxies(raw []string) trustedProxyList {
+	var out trustedProxyList
+	for _, item := range raw {
+		s := strings.TrimSpace(item)
+		if s == "" {
+			continue
 		}
-		return fwd
+		if p, err := netip.ParsePrefix(s); err == nil {
+			out = append(out, p)
+			continue
+		}
+		if addr, err := netip.ParseAddr(s); err == nil {
+			addr = addr.Unmap()
+			bits := 128
+			if addr.Is4() {
+				bits = 32
+			}
+			out = append(out, netip.PrefixFrom(addr, bits))
+		}
 	}
-	if realIP := strings.TrimSpace(r.Header.Get("X-Real-IP")); realIP != "" {
-		return realIP
+	return out
+}
+
+func (tp trustedProxyList) trustsRemote(remoteAddr string) bool {
+	if len(tp) == 0 {
+		return false
+	}
+	host := remoteAddr
+	if h, _, err := net.SplitHostPort(remoteAddr); err == nil && h != "" {
+		host = h
+	}
+	addr, err := netip.ParseAddr(host)
+	if err != nil {
+		return false
+	}
+	addr = addr.Unmap()
+	for _, p := range tp {
+		if p.Contains(addr) {
+			return true
+		}
+	}
+	return false
+}
+
+func (tp trustedProxyList) clientIP(r *http.Request) string {
+	if tp.trustsRemote(r.RemoteAddr) {
+		if fwd := strings.TrimSpace(r.Header.Get("X-Forwarded-For")); fwd != "" {
+			if idx := strings.IndexByte(fwd, ','); idx >= 0 {
+				return strings.TrimSpace(fwd[:idx])
+			}
+			return fwd
+		}
+		if realIP := strings.TrimSpace(r.Header.Get("X-Real-IP")); realIP != "" {
+			return realIP
+		}
 	}
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err == nil && host != "" {

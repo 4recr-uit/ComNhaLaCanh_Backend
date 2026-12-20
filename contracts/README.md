@@ -13,9 +13,9 @@ python -m pip install -r scripts/requirements-contract.txt
 python scripts/validate_auth_contract.py --android ../ComNhaLaCanh
 ```
 
-Auth handlers are intentionally not mounted yet. The OpenAPI operations are marked
-`planned-milestone-3` / `planned-milestone-4`; account creation from the app is not live.
-No fake successful endpoint or default in-memory user store is provided.
+Auth handlers are now implemented and mounted when `AUTH_ENABLED=true` with PostgreSQL and SMTP configured.
+OpenAPI operations are marked `implemented`; default runtime keeps `AUTH_ENABLED=false` until secrets,
+migrated database (`000002`), and SMTP are provided. No in-memory user store is shipped in production.
 
 ## Verification screen contract for milestone 3
 

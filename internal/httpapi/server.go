@@ -17,11 +17,14 @@ type ReadinessChecker interface {
 
 // ServerConfig wires dependencies and runtime limits for the HTTP router.
 type ServerConfig struct {
-	Store      catalog.Store
-	ChatClient chat.InferenceClient
-	RatePerMin int
-	Logger     *slog.Logger
-	ReadyCheck func(ctx context.Context) error
+	Store          catalog.Store
+	ChatClient     chat.InferenceClient
+	RatePerMin     int
+	Logger         *slog.Logger
+	ReadyCheck     func(ctx context.Context) error
+	AuthService    AuthService
+	AuthRateLimits *AuthRateLimitConfig
+	TrustedProxies []string
 }
 
 // NewHandler constructs the full HTTP handler chain with routing and middleware.
@@ -30,6 +33,8 @@ func NewHandler(cfg ServerConfig) http.Handler {
 	if logger == nil {
 		logger = slog.Default()
 	}
+
+	proxies := parseTrustedProxies(cfg.TrustedProxies)
 
 	engine := recommendation.NewEngine(cfg.Store)
 	chatClient := cfg.ChatClient
@@ -53,10 +58,25 @@ func NewHandler(cfg ServerConfig) http.Handler {
 	mux.HandleFunc("POST /v1/recommendations", h.Recommend)
 	mux.HandleFunc("POST /v1/chat", h.Chat)
 
+	if cfg.AuthService != nil {
+		rlCfg := DefaultAuthRateLimitConfig()
+		if cfg.AuthRateLimits != nil {
+			rlCfg = *cfg.AuthRateLimits
+		}
+		ah := NewAuthHandlers(cfg.AuthService, rlCfg, proxies)
+		mux.HandleFunc("POST /v1/auth/register", ah.Register)
+		mux.HandleFunc("POST /v1/auth/verify-email", ah.VerifyEmail)
+		mux.HandleFunc("POST /v1/auth/resend-verification", ah.ResendVerification)
+		mux.HandleFunc("POST /v1/auth/login", ah.Login)
+		mux.HandleFunc("POST /v1/auth/refresh", ah.Refresh)
+		mux.HandleFunc("POST /v1/auth/logout", ah.Logout)
+		mux.Handle("GET /v1/me", ah.RequireAuth(http.HandlerFunc(ah.Me)))
+	}
+
 	limiter := NewRateLimiter(cfg.RatePerMin)
 
 	var handler http.Handler = mux
-	handler = withRateLimit(limiter, handler)
+	handler = withRateLimit(limiter, proxies, handler)
 	handler = withRecover(logger, handler)
 	handler = withSafeAccessLog(logger, handler)
 	handler = withSecurityAndCORS(handler)

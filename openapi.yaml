@@ -14,10 +14,10 @@ paths:
     post:
       operationId: registerEmail
       tags: [Auth]
-      x-implementation-status: planned-milestone-3
+      x-implementation-status: implemented
       summary: Đăng ký email và yêu cầu mã xác minh
       description: >-
-        Hợp đồng đã chốt; handler được triển khai ở mốc 3. Không tạo user trước khi xác minh.
+        Đã triển khai handler (bật bằng AUTH_ENABLED=true). Không tạo user trước khi xác minh.
         Email ASCII được trim và so sánh không phân biệt hoa/thường; giữ nguyên dấu chấm và +tag.
         Mật khẩu đếm Unicode code point, không trim. Email đã dùng nhận cùng dạng response trung tính.
       requestBody:
@@ -42,7 +42,7 @@ paths:
     post:
       operationId: verifyEmail
       tags: [Auth]
-      x-implementation-status: planned-milestone-3
+      x-implementation-status: implemented
       summary: Xác minh email, tạo tài khoản và trở về đăng nhập
       description: Mã có hiệu lực 600 giây, tối đa 5 lần thử. Không cấp token ở bước này.
       requestBody:
@@ -67,7 +67,7 @@ paths:
     post:
       operationId: resendVerification
       tags: [Auth]
-      x-implementation-status: planned-milestone-3
+      x-implementation-status: implemented
       summary: Gửi mã mới, vô hiệu mã cũ; cooldown tối thiểu 60 giây
       requestBody:
         required: true
@@ -91,7 +91,7 @@ paths:
     post:
       operationId: loginEmail
       tags: [Auth]
-      x-implementation-status: planned-milestone-4
+      x-implementation-status: implemented
       summary: Đăng nhập bằng email và mật khẩu
       description: >-
         Email không tồn tại và mật khẩu sai trả cùng lỗi 401. Chỉ trả trạng thái tài khoản
@@ -120,7 +120,7 @@ paths:
     post:
       operationId: refreshSession
       tags: [Auth]
-      x-implementation-status: planned-milestone-4
+      x-implementation-status: implemented
       summary: Quay vòng refresh token trong cùng phiên
       description: >-
         Không gia hạn thời điểm hết hạn tuyệt đối của phiên. Dùng lại token đã tiêu thụ
@@ -149,7 +149,7 @@ paths:
     post:
       operationId: logoutSession
       tags: [Auth]
-      x-implementation-status: planned-milestone-4
+      x-implementation-status: implemented
       summary: Thu hồi phiên bằng refresh token, không cần access token còn hạn
       requestBody:
         required: true
@@ -170,7 +170,7 @@ paths:
     get:
       operationId: getCurrentUser
       tags: [Auth]
-      x-implementation-status: planned-milestone-4
+      x-implementation-status: implemented
       summary: Hồ sơ của phiên hiện tại
       security: [{ BearerAuth: [] }]
       responses:

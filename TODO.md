@@ -2,16 +2,16 @@
 
 **Mục tiêu đầu tiên** là để người dùng đăng ký bằng email, đăng nhập lại và xem đúng hồ sơ của mình. Khách vẫn có thể tìm món và dùng tủ lạnh khi máy AI tắt.
 
-[TODO Android](https://github.com/4recr-uit/ComNhaLaCanh/blob/feat/auth/TODO.md) dùng cùng thứ tự triển khai. Hợp đồng email đã chốt trong [OpenAPI](openapi.yaml) và [kế hoạch](docs/AUTH_EMAIL_PLAN.md); handler chưa có trong [router](internal/httpapi/server.go). Mốc 1–2 đã có nền tảng; tiếp theo là đăng ký/xác minh email ở mốc 3.
+[TODO Android](https://github.com/4recr-uit/ComNhaLaCanh/blob/feat/auth/TODO.md) dùng cùng thứ tự triển khai. Hợp đồng email đã chốt trong [OpenAPI](openapi.yaml) và [kế hoạch](docs/AUTH_EMAIL_PLAN.md). Đã triển khai 7 handler auth trong [router](internal/httpapi/server.go) (bật khi `AUTH_ENABLED=true` và có PostgreSQL/SMTP). Còn chờ kiểm thử tích hợp PostgreSQL thật (`TEST_DATABASE_URL`) và E2E với ứng dụng Android.
 
 ## P0 · Đăng ký, đăng nhập và quản lý phiên
 
 - [x] **BE-01 · Hợp đồng API.** Đã chốt register/verify-email/resend-verification/login/refresh/logout/me trong OpenAPI và fixture. Tạo tài khoản sau xác minh email; xác minh xong quay về đăng nhập. Phản hồi đăng ký dùng cùng dạng cho email đã tồn tại.
 - [x] **BE-02 · PostgreSQL.** Migration 2, AuthStore và kiểm thử PostgreSQL đã có. CLI và test dùng chung engine checksum; có chuyển đổi tường minh từ lịch sử Docker version/dirty.
-- [ ] **BE-03 · Đăng ký.** Kiểm tra tên, email và mật khẩu tại server. Dùng bộ băm Argon2id đã có; bổ sung challenge OTP, sender, verify/resend, blocklist và throttling. Thử hai yêu cầu đăng ký cùng email đồng thời và xác nhận chỉ tạo một tài khoản.
-- [ ] **BE-04 · Đăng nhập và hồ sơ.** Xác minh mật khẩu, cấp access token và refresh token. Xác thực Bearer trên `/v1/me` và lấy ID người dùng từ phiên. Chỉ trả các trường hồ sơ đã công bố. Giữ nguyên quyền truy cập khách cho các API nấu ăn hiện có.
-- [ ] **BE-05 · Làm mới và đăng xuất.** Lưu bản băm của refresh token, thay token trong một giao dịch khi làm mới, xử lý việc dùng lại token cũ. Thu hồi phiên khi đăng xuất. Kiểm thử token hết hạn, token sai và hai lượt làm mới đồng thời.
-- [ ] **BE-06 · Vận hành.** Dùng opaque token ngẫu nhiên theo contract; cấu hình secret HMAC OTP và thời hạn token qua biến môi trường của service `api`. Bổ sung giá trị mẫu vào tệp cấu hình, giới hạn tần suất đăng nhập và rà soát log để loại mật khẩu, token và mã khôi phục. Cập nhật [hướng dẫn triển khai](DEPLOYMENT.md).
+- [ ] **BE-03 · Đăng ký.** Đã triển khai `internal/mail`, challenge OTP HMAC, blocklist cục bộ, verify/resend và unit test. Còn cần chạy `TestPostgresAuthLifecycleAndConcurrency` trên PostgreSQL 16 thật và test gửi qua Mailpit.
+- [ ] **BE-04 · Đăng nhập và hồ sơ.** Đã triển khai Argon2id timing equalization, opaque token 32 byte, middleware `/v1/me`, giữ nguyên luồng khách. Còn cần kiểm chứng HTTP thật trên PostgreSQL 16.
+- [ ] **BE-05 · Làm mới và đăng xuất.** Đã triển khai quay vòng token trong transaction, phát hiện tái sử dụng thu hồi cả phiên và logout idempotent 204. Còn cần kiểm chứng concurrent refresh trên PostgreSQL 16 thật.
+- [ ] **BE-06 · Vận hành.** Đã cấu hình `AUTH_ENABLED`, `AUTH_OTP_HMAC_SECRET`, SMTP, TTL, `TRUSTED_PROXIES`, rate limit riêng và cleanup định kỳ trong `cmd/api/main.go`, `.env.example`, `docker-compose.yml`. Còn cần rà soát chạy thật với Docker/Mailpit và cập nhật quy trình staging.
 
 **Nghiệm thu P0** — Chạy `go test ./...` và `go vet ./...`. Trên PostgreSQL thử nghiệm, kiểm tra đăng ký → đọc hồ sơ → làm mới phiên → đăng xuất → từ chối refresh token cũ. Kiểm tra tài khoản A không đọc được hồ sơ B. Chạy lại tìm món và gợi ý ở chế độ khách khi Qwen tắt.
 
