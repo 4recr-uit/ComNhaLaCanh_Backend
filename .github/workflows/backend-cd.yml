@@ -88,12 +88,14 @@ jobs:
           umask 077
           printf '%s\n' "$DEPLOY_SSH_KEY" > "$RUNNER_TEMP/deploy_key"
           printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > "$RUNNER_TEMP/deploy_known_hosts"
+          # Read the script before Compose can consume the SSH input stream.
+          remote_command="cd '$quoted_deploy_dir' && deploy_script=\$(cat) &&
+            DEPLOY_DB_MODE=$DEPLOY_DB_MODE bash -c \"\$deploy_script\" deploy.sh $image_ref"
           ssh -i "$RUNNER_TEMP/deploy_key" \
             -o "UserKnownHostsFile=$RUNNER_TEMP/deploy_known_hosts" \
             -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes \
             -o ConnectTimeout=10 "$DEPLOY_USER@$DEPLOY_HOST" \
-            "cd '$quoted_deploy_dir' && DEPLOY_DB_MODE=$DEPLOY_DB_MODE bash -s -- $image_ref" \
-            < scripts/deploy.sh
+            "$remote_command" < scripts/deploy.sh
 
           curl -fsS --max-time 10 --retry 5 --retry-all-errors https://api.hdatuan.dev/healthz
           curl -fsS --max-time 10 --retry 5 --retry-all-errors https://api.hdatuan.dev/readyz
