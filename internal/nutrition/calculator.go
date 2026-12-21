@@ -34,15 +34,26 @@ type SourceAttribution struct {
 // Estimate represents the calculated nutrition for a recipe at a chosen serving count.
 type Estimate struct {
 	// Internal unrounded basis for recipe downloads; not part of chat/recommendation JSON.
-	PerServingBasis   *MacroMetrics       `json:"-"`
-	Status            string              `json:"status"`
-	Servings          int                 `json:"servings"`
-	PerServing        *MacroMetrics       `json:"perServing,omitempty"`
-	Total             *MacroMetrics       `json:"total,omitempty"`
-	UncalculatedItems []string            `json:"uncalculatedItems,omitempty"`
-	Assumptions       []string            `json:"assumptions"`
-	Sources           []SourceAttribution `json:"sources,omitempty"`
-	Message           string              `json:"message,omitempty"`
+	PerServingBasis         *MacroMetrics       `json:"-"`
+	Status                  string              `json:"status"`
+	Servings                int                 `json:"servings"`
+	PerServing              *MacroMetrics       `json:"perServing,omitempty"`
+	Total                   *MacroMetrics       `json:"total,omitempty"`
+	UncalculatedItems       []string            `json:"uncalculatedItems,omitempty"`
+	Assumptions             []string            `json:"assumptions"`
+	Sources                 []SourceAttribution `json:"sources,omitempty"`
+	Message                 string              `json:"message,omitempty"`
+	VerificationStatus      string              `json:"verificationStatus,omitempty"`
+	IsUnverifiedCandidate   bool                `json:"isUnverifiedCandidate,omitempty"`
+	DisplayLabel            string              `json:"displayLabel,omitempty"`
+	CalculatedLineCount     int                 `json:"calculatedLineCount,omitempty"`
+	TotalLineCount          int                 `json:"totalLineCount,omitempty"`
+	CalculatedMainCount     int                 `json:"calculatedMainCount,omitempty"`
+	TotalMainCount          int                 `json:"totalMainCount,omitempty"`
+	MissingMainCount        int                 `json:"missingMainCount,omitempty"`
+	IncludedOptionalItems   []string            `json:"includedOptionalItems,omitempty"`
+	SeasoningOrOptionalOnly bool                `json:"seasoningOrOptionalOnly,omitempty"`
+	ScopeLabel              string              `json:"scopeLabel,omitempty"`
 }
 
 // Calculate computes estimated kcal and macros for rec scaled to servings.

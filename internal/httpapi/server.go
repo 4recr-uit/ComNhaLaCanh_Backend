@@ -8,6 +8,7 @@ import (
 	"comnhalacanh-backend/internal/catalog"
 	"comnhalacanh-backend/internal/chat"
 	"comnhalacanh-backend/internal/notebook"
+	"comnhalacanh-backend/internal/nutrition"
 	"comnhalacanh-backend/internal/recommendation"
 )
 
@@ -18,14 +19,16 @@ type ReadinessChecker interface {
 
 // ServerConfig wires dependencies and runtime limits for the HTTP router.
 type ServerConfig struct {
-	Auth       AuthService
-	Recovery   RecoveryService
-	Notebook   notebook.Store
-	Store      catalog.Store
-	ChatClient chat.InferenceClient
-	RatePerMin int
-	Logger     *slog.Logger
-	ReadyCheck func(ctx context.Context) error
+	NutritionBundle *nutrition.MVPBundle
+	NutritionFlags  nutrition.MVPFlags
+	Auth            AuthService
+	Recovery        RecoveryService
+	Notebook        notebook.Store
+	Store           catalog.Store
+	ChatClient      chat.InferenceClient
+	RatePerMin      int
+	Logger          *slog.Logger
+	ReadyCheck      func(ctx context.Context) error
 }
 
 // NewHandler constructs the full HTTP handler chain with routing and middleware.
@@ -43,6 +46,8 @@ func NewHandler(cfg ServerConfig) http.Handler {
 	chatSvc := chat.NewService(cfg.Store, engine, chatClient)
 	h := NewHandlers(cfg.Store, engine, chatSvc)
 	h.logger = logger
+	h.nutritionBundle = cfg.NutritionBundle
+	h.nutritionFlags = cfg.NutritionFlags
 	if cfg.ReadyCheck != nil {
 		h.readyCheck = cfg.ReadyCheck
 	} else if rc, ok := cfg.Store.(ReadinessChecker); ok {
