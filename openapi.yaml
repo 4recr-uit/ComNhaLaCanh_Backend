@@ -12,6 +12,54 @@ servers:
     description: Local development server
 
 paths:
+  /v1/auth/forgot-password:
+    post:
+      operationId: forgotPassword
+      tags: [Auth]
+      x-implementation-status: implemented
+      summary: Yêu cầu gửi liên kết đặt lại mật khẩu
+      description: >-
+        Trả cùng kết quả cho địa chỉ có hoặc không có tài khoản email/password.
+        HTTP 204 chỉ xác nhận đã nhận yêu cầu, không bảo đảm email đã được gửi.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [email]
+              properties:
+                email: { $ref: '#/components/schemas/AuthEmail' }
+      responses:
+        '204': { description: Yêu cầu đã được tiếp nhận }
+        '400': { $ref: '#/components/responses/AuthInvalidInput' }
+        '429': { $ref: '#/components/responses/AuthRateLimited' }
+        '503': { $ref: '#/components/responses/AuthUnavailable' }
+
+  /v1/auth/reset-password:
+    post:
+      operationId: resetPassword
+      tags: [Auth]
+      x-implementation-status: implemented
+      summary: Đặt mật khẩu mới bằng token dùng một lần
+      description: Token hết hạn sau 30 phút. Khi thành công, các phiên trước bị thu hồi.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [token, password]
+              properties:
+                token: { type: string, pattern: '^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$', writeOnly: true }
+                password: { type: string, minLength: 15, maxLength: 128 }
+      responses:
+        '204': { description: Mật khẩu đã được thay đổi }
+        '400': { $ref: '#/components/responses/AuthInvalidInput' }
+        '429': { $ref: '#/components/responses/AuthRateLimited' }
+        '503': { $ref: '#/components/responses/AuthUnavailable' }
   /v1/auth/google/challenge:
     post:
       operationId: googleChallenge

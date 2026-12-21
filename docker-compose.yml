@@ -15,6 +15,9 @@ services:
       PORT: ${PORT:-8080}
       SEED_FILE: ${SEED_FILE:-data/seed.json}
       GOOGLE_WEB_CLIENT_ID: ${GOOGLE_WEB_CLIENT_ID:-}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      RESEND_FROM: ${RESEND_FROM:-}
+      PASSWORD_RESET_URL: ${PASSWORD_RESET_URL:-}
       CHAT_MODE: ${CHAT_MODE:-local}
       QWEN_BASE_URL: ${QWEN_BASE_URL:-}
       QWEN_API_KEY: ${QWEN_API_KEY:-}

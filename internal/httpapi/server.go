@@ -18,6 +18,7 @@ type ReadinessChecker interface {
 // ServerConfig wires dependencies and runtime limits for the HTTP router.
 type ServerConfig struct {
 	Auth       AuthService
+	Recovery   RecoveryService
 	Store      catalog.Store
 	ChatClient chat.InferenceClient
 	RatePerMin int
@@ -47,6 +48,7 @@ func NewHandler(cfg ServerConfig) http.Handler {
 
 	mux := http.NewServeMux()
 	mountAuth(mux, cfg.Auth)
+	mountRecovery(mux, cfg.Recovery)
 	mux.HandleFunc("GET /healthz", h.Healthz)
 	mux.HandleFunc("GET /readyz", h.Readyz)
 	mux.HandleFunc("GET /v1/ingredients", h.SearchIngredients)

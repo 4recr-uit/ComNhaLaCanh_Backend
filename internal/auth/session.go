@@ -29,7 +29,7 @@ type SessionStore interface {
 	CreateGoogleChallenge(context.Context, GoogleChallenge) error
 	LoginGoogle(context.Context, string, GoogleIdentity) (LoginResponse, error)
 	RegisterEmail(context.Context, EmailUser) (LoginResponse, error)
-	LoginEmail(context.Context, string) (LoginResponse, error)
+	LoginEmail(context.Context, string, string) (LoginResponse, error)
 	RefreshSession(context.Context, string) (TokenResponse, error)
 	RevokeSession(context.Context, string) error
 	Authenticate(context.Context, string) (User, error)
@@ -113,7 +113,7 @@ func (s *Service) LoginEmail(ctx context.Context, input LoginRequest) (LoginResp
 	if account.User.Status != "active" {
 		return LoginResponse{}, ErrDisabled
 	}
-	return s.store.LoginEmail(ctx, account.User.ID)
+	return s.store.LoginEmail(ctx, account.User.ID, account.PasswordHash)
 }
 
 func (s *Service) Refresh(ctx context.Context, token string) (TokenResponse, error) {

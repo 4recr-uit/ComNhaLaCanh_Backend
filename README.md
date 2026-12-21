@@ -22,10 +22,11 @@ Với file môi trường đã tồn tại, chỉ thêm/cập nhật dòng trên
 Go chấp nhận khi kiểm tra Google ID token. Không lấy audience mong đợi từ request
 Android. Client ID là thông tin công khai; luồng này không dùng Google Client secret.
 
-CD hiện dùng Compose và `.env.production` có sẵn trên server, không tự đồng bộ chúng.
-Trước khi triển khai Google login, cập nhật `docker-compose.yml` trên server để có
-dòng `GOOGLE_WEB_CLIENT_ID: ${GOOGLE_WEB_CLIENT_ID:-}` dưới `services.api.environment`,
-và thêm giá trị vào `.env.production`. Container phải được tạo lại qua quy trình deploy
+CD dùng Compose và `.env.production` có sẵn trên server, không tự đồng bộ chúng.
+Production đã được cấu hình Google Web Client ID; lần deploy auth gần nhất chạy thành công
+và `POST /v1/auth/google/challenge` trả 200/no-store. Khi vận hành hoặc dựng server mới,
+giữ dòng `GOOGLE_WEB_CLIENT_ID: ${GOOGLE_WEB_CLIENT_ID:-}` dưới `services.api.environment`
+và giá trị tương ứng trong `.env.production`. Container phải được tạo lại qua quy trình deploy
 để nhận môi trường mới; chỉ restart container không cập nhật biến. Không ghi đè
 `.env.production` bằng file example và không commit file môi trường thực tế.
 
@@ -37,6 +38,8 @@ go run ./cmd/api
 ```
 
 ## Đăng ký, đăng nhập email và phiên chung
+
+Khôi phục mật khẩu cần migration `000005_password_reset`, `RESEND_API_KEY`, địa chỉ gửi `RESEND_FROM` của domain đã xác minh và `PASSWORD_RESET_URL=https://hdatuan.dev/reset-password`. API forgot-password đưa yêu cầu vào hàng đợi. Worker gửi liên kết cho tài khoản email đang hoạt động. API reset-password tiêu thụ token, thay mật khẩu và thu hồi phiên trong cùng transaction. Khi kiểm thử giao thư, dùng database và hộp thư thử nghiệm riêng.
 
 Contract, migration và handler email đã có trong `openapi.yaml` và `internal/httpapi/auth.go`.
 `POST /v1/auth/register` tạo tài khoản chưa xác minh và phiên trong một transaction;
