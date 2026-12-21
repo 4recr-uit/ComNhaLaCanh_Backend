@@ -186,6 +186,11 @@ docker compose -f docker-compose.yml -f docker-compose.prod.external-db.yml --en
 
 ## 8. Chạy MemoryStore (Demo / Không cần Database)
 
+MemoryStore chỉ phục vụ catalog/gợi ý thường. `POST /v1/chat` yêu cầu Bearer session
+và PostgreSQL để xác thực, kể cả `CHAT_MODE=local`; không có chế độ AI ẩn danh.
+Từ OpenAPI 1.6.0, Android cũ không gửi token chat sẽ nhận 401. Phối hợp phát hành
+Android hỗ trợ token trước khi áp dụng chính sách backend; thay đổi này không thêm migration.
+
 Chỉ dùng cho demo hoặc kiểm thử nhanh khi muốn chạy rõ ràng không có PostgreSQL:
 
 ```bash
@@ -565,7 +570,8 @@ Thực hiện tuần tự từng bước dưới đây khi chuyển từ binary/
 - **`/readyz` trả `503 {"status":"not_ready"}`**: PostgreSQL chưa sẵn sàng hoặc chưa chạy `migrate up`. Kiểm tra `docker compose ... logs postgres` và `migrate status`.
 - **`database is in dirty state at version X`**: Lần migrate trước bị ngắt giữa chừng. Chỉ áp dụng cho legacy: kiểm tra/sửa schema rồi dùng `migrate -confirm-destructive force N` theo Mục 16; không tự lấy X làm N.
 - **`Refusing import ... IMPORT_PROTECT_EXISTING=true`**: DB đã có dữ liệu. Nếu thực sự muốn cập nhật seed, chạy `import -allow-overwrite`.
-- **`/v1/chat` trả `504 TIMEOUT` hoặc `503 SERVICE_UNAVAILABLE`**: Kiểm tra `QWEN_BASE_URL` (không có `/v1` ở cuối), `QWEN_MODEL`, `QWEN_API_KEY`, outbound HTTPS từ mạng `app_egress`, và đảm bảo `HTTP_WRITE_TIMEOUT_SECONDS >= QWEN_TIMEOUT_SECONDS + 10`.
+- **`/v1/chat` trả `401 UNAUTHENTICATED`**: Kiểm tra client gửi Bearer access token của phiên đang hoạt động; đăng nhập lại nếu phiên hết hạn hoặc đã bị thu hồi. Android cũ không gửi token cần được cập nhật. Không mở chat ẩn danh để xử lý lỗi này.
+- **`/v1/chat` trả `504 TIMEOUT` hoặc `503 SERVICE_UNAVAILABLE`**: Nếu thông báo liên quan kiểm tra phiên/đăng nhập, kiểm tra PostgreSQL và auth trước; MemoryStore không có auth. Với lỗi suy luận, kiểm tra `QWEN_BASE_URL` (không có `/v1` ở cuối), `QWEN_MODEL`, `QWEN_API_KEY`, outbound HTTPS từ mạng `app_egress`, và đảm bảo `HTTP_WRITE_TIMEOUT_SECONDS >= QWEN_TIMEOUT_SECONDS + 10`.
 
 ---
 

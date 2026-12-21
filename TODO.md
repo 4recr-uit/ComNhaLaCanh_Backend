@@ -1,6 +1,6 @@
 # TODO backend Go · Tài khoản và đồng bộ dữ liệu
 
-**Cập nhật 21/12/2026:** đã triển khai Sổ tay ở working tree dựa trên backend `adf33b0` và Android `ac6c783`: API theo account, migration 000006, revision và receipt chống gửi lại. Khôi phục mật khẩu cũng đã có. Tiếp theo là phát hành/nghiệm thu Sổ tay, rồi mở rộng khẩu vị/Tủ lạnh và BE-11. Xem [tiến độ và kiểm chứng](https://github.com/4recr-uit/ComNhaLaCanh/blob/main/PROGRESS.md). Chưa truy vấn CI/CD hoặc deploy production trong lượt này.
+**Cập nhật 21/12/2026:** Sổ tay đồng bộ/offline đã commit và push lên `feat/sync`: backend `ab5cc2f`, Android `4835b41`. Quyền khách và bảo vệ Bếp AI theo session tài khoản được đóng gói trên `feat/access-policy`, giữ các thay đổi chat/catalog sẵn có của nhánh đích `7018140`. Chưa tạo PR, merge hoặc deploy thay đổi quyền khách. Tiếp theo là phát hành phối hợp Android/backend, rồi khẩu vị/Tủ lạnh và BE-11. Xem [tiến độ và kiểm chứng](https://github.com/4recr-uit/ComNhaLaCanh/blob/main/PROGRESS.md).
 
 **Mục tiêu xác thực đầu tiên** đã được triển khai: email/password và Google dùng chung session; người dùng đã xác nhận đăng ký/đăng nhập email và đăng nhập Google thành công trên Android production. Migration 000004 đã chạy trên server.
 
@@ -13,7 +13,7 @@
 - [x] **BE-01 · Hợp đồng API.** Đã chốt đăng ký/đăng nhập email, Google challenge/login, refresh/logout/me. Đăng ký email tạo tài khoản ngay, `emailVerified=false`; email đã được dùng trả 409, không tự liên kết provider.
 - [x] **BE-02 · PostgreSQL/AuthStore.** Migration 000004 cho phép tài khoản email chưa xác minh; `CreateEmailUser` lưu user và Argon2id credential trong một transaction. Giữ nguyên migration 1–3 và lịch sử checksum; email chuẩn hóa có UNIQUE.
 - [x] **BE-03 · Đăng ký email.** Kiểm tra tên/email/mật khẩu, băm Argon2id, tạo user và phiên trong một transaction. Không gửi email xác nhận; conflict không liên kết provider.
-- [x] **BE-04 · Đăng nhập email.** Xác minh mật khẩu; email không tồn tại và sai mật khẩu cùng trả 401. Giữ Bearer `/v1/me` và API nấu ăn công khai.
+- [x] **BE-04 · Đăng nhập email.** Xác minh mật khẩu; email không tồn tại và sai mật khẩu cùng trả 401. `/v1/me` và chat dùng Bearer; API catalog/gợi ý thường vẫn công khai.
 - [x] **BE-05 · Phiên chung.** Email và Google dùng chung refresh rotation, reuse detection, logout và access validation; giữ giới hạn 10 phiên/user.
 - [ ] **BE-06 · Vận hành.** Rate limit 10 yêu cầu/phút theo cặp peer IP/email đã chuẩn hóa, bucket auth theo socket peer và bucket `/v1/me` theo hash Bearer token đã triển khai, có test và đã được ghi nhận chạy production ở đợt trước. Còn rà soát limiter phân tán và proxy tin cậy nếu scale nhiều API instance; hiện limiter lưu trong bộ nhớ từng instance. Đăng ký/đăng nhập không cần gửi email; khôi phục mật khẩu BE-07 dùng Resend riêng.
 
@@ -23,6 +23,19 @@
 
 - [x] **BE-07 · Quên mật khẩu.** Đã có `POST /v1/auth/forgot-password`, `POST /v1/auth/reset-password`, migration `000005_password_reset`, hàng đợi/worker gửi thư Resend và liên kết 30 phút. Forgot-password trả 204 khi nhận yêu cầu hợp lệ, không trả trạng thái tồn tại tài khoản. Có test endpoint/rate limit, token hết hạn/đã dùng, thu hồi phiên cũ và luồng HTTP/PostgreSQL. Triển khai xong trong mã nguồn; chưa xác minh lại gửi thư/mở App Link/đổi mật khẩu trên production trong lần rà soát này.
 - [x] **BE-08 · Google.** Đã có challenge/nonce dùng một lần, xác minh ID token phía server, định danh theo Google `sub` và session store dùng chung. Email trùng tài khoản khác provider trả conflict, không tự liên kết.
+
+## Quyền khách · Bếp AI theo tài khoản
+
+- [x] **BE-ACCESS-01 · Bảo vệ chat.** Kiểm tra Bearer/session trước khi đọc body/gọi AI; thiếu/sai/hết hạn/thu hồi nhận 401, auth không sẵn sàng không cho dùng ẩn danh. Không đổi API công khai hoặc thêm migration.
+- [x] **BE-ACCESS-02 · Hợp đồng và smoke.** OpenAPI 1.6.0 mô tả Bearer + 401/403; validator giữ catalog/recommendations công khai. Smoke luôn kiểm tra guest 401, có token kiểm tra thêm câu trả lời; Docker E2E kiểm tra cả đăng nhập và thu hồi phiên.
+- [x] **BE-ACCESS-03 · Kiểm chứng backend.** 133 ca Go race test qua với PostgreSQL biệt lập, không bỏ qua test; vet/build, OpenAPI/fixture và Docker E2E PowerShell qua. Gồm token hết hạn → refresh, logout, hai tài khoản, user bị khóa và auth lỗi không gọi inference.
+- [ ] **BE-ACCESS-04 · Phát hành phối hợp.** Android cũ chưa gửi Bearer chat sẽ nhận 401. Phát hành Android hỗ trợ token và phối hợp thời điểm áp dụng backend; nghiệm thu production riêng. Không triển khai production trong lượt này.
+
+**Kiểm chứng đợt quyền khách:** `go test -race -count=1 ./...` có 133 ca qua, không có test bị bỏ qua với PostgreSQL 16 biệt lập; `go vet ./...` và `go build ./cmd/...` qua. Docker E2E PowerShell qua với image Linux mới: guest 401 → tài khoản dùng AI → logout không còn dùng AI, đồng thời giữ các ca auth/Sổ tay/migration/import/restart. Smoke shell cũng chạy thật trên API test với khách và Bearer hợp lệ; hai script shell đều qua kiểm tra cú pháp. OpenAPI/fixture 9 auth + 6 notebook + 70 offline hợp lệ, bản Android khớp; validator kiểm tra thêm chat được bảo vệ và API khám phá/gợi ý vẫn công khai. Không dùng Qwen thật hoặc production trong lượt này.
+
+Android bản cuối có **155/155 unit + 76/76 instrumentation qua**, không lỗi/bỏ qua; build debug/release qua, lint 0 lỗi/30 cảnh báo. Gồm ca khách gọi API thật nhận 401, offline → refresh và thu hồi phiên, hai tài khoản không ảnh hưởng nhau; các ca UI nhắc đăng nhập/quay lại đúng ngữ cảnh và không nhập dữ liệu khách. Lượt hồi quy cuối 5 phút 28 giây; xem PROGRESS Android.
+
+**Khi tích hợp nhánh đích `feat/access-policy`:** giữ nguyên các commit chat/catalog mới trên origin, bổ sung Bearer thử nghiệm cho ca catalog. Chạy lại Go race test trên PostgreSQL biệt lập: **141 ca qua**, chỉ `TestRun014Chat` tùy chọn bỏ qua vì thiếu cấu hình corpus/gateway lớn. Các ca auth/DB không bị bỏ qua. Vet/build và hợp đồng API qua; không chạy lại instrumentation Android vì nội dung mã Android trên nhánh đích giống bản đã kiểm chứng.
 
 ## P2 · Đồng bộ dữ liệu cá nhân
 
@@ -43,7 +56,7 @@
 
 ## Kiểm chứng ngày 21/12/2026
 
-**Bổ sung Sổ tay offline (chưa commit/deploy):**
+**Bổ sung Sổ tay offline (đã commit/push, chưa nghiệm thu production trong phiên này):**
 
 - [x] **BE-OFF-01 · Metadata.** Recipe detail thêm `offlineScaling` tùy chọn: version 1, số phần gốc, lượng gốc theo ID dòng và dinh dưỡng chưa làm tròn. Không thêm migration hoặc đổi API bookmark; schema vẫn 000006.
 - [x] **BE-OFF-02 · Đồng nhất kết quả.** Tính dinh dưỡng từ cùng một basis cho các khẩu phần, làm tròn ở đầu ra; giữ trạng thái partial/insufficient, lượng chưa biết và nguồn dữ liệu. Có fixture 10 công thức × 7 khẩu phần, gồm ca lượng lẻ, được Go/Android kiểm chứng.
