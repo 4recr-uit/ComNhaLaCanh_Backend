@@ -1,0 +1,20 @@
+# Local-only Macro MVP internal smoke-test overlay (MemoryStore, read-only mounts).
+# Do NOT use in production or on a public VPS.
+# Usage (from backend directory with MACRO_TEST_DIR containing seed.json and mvp_nutrition_bundle.json):
+#   docker compose -p macro-local -f docker-compose.yml -f docker-compose.memory.yml -f docker-compose.macro-local.yml up -d --build --wait api
+services:
+  api:
+    environment:
+      SEED_FILE: /macro-data/seed.json
+      NUTRITION_MVP_BUNDLE_FILE: /macro-data/mvp_nutrition_bundle.json
+      NUTRITION_MVP_ENABLED: ${NUTRITION_MVP_ENABLED:-false}
+      NUTRITION_MVP_ALLOW_CANDIDATES: ${NUTRITION_MVP_ALLOW_CANDIDATES:-false}
+    volumes:
+      - type: bind
+        source: ${MACRO_TEST_DIR:?Set MACRO_TEST_DIR to a directory containing seed.json and mvp_nutrition_bundle.json}/seed.json
+        target: /macro-data/seed.json
+        read_only: true
+      - type: bind
+        source: ${MACRO_TEST_DIR:?Set MACRO_TEST_DIR to a directory containing seed.json and mvp_nutrition_bundle.json}/mvp_nutrition_bundle.json
+        target: /macro-data/mvp_nutrition_bundle.json
+        read_only: true

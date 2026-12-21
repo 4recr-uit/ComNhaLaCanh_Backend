@@ -21,6 +21,7 @@ import (
 	"comnhalacanh-backend/internal/httpapi"
 	"comnhalacanh-backend/internal/mail"
 	"comnhalacanh-backend/internal/notebook"
+	"comnhalacanh-backend/internal/nutrition"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -131,14 +132,35 @@ func main() {
 	} else if strings.TrimSpace(os.Getenv("GOOGLE_WEB_CLIENT_ID")) != "" {
 		logger.Warn("Authentication disabled: PostgreSQL is required")
 	}
+	nutritionFlags := nutrition.MVPFlags{
+		Enabled:         envBoolOrDefault("NUTRITION_MVP_ENABLED", false),
+		AllowCandidates: envBoolOrDefault("NUTRITION_MVP_ALLOW_CANDIDATES", false),
+	}
+	var nutritionBundle *nutrition.MVPBundle
+	if nutritionFlags.Enabled {
+		bundlePath := strings.TrimSpace(os.Getenv("NUTRITION_MVP_BUNDLE_FILE"))
+		if bundlePath != "" {
+			nutritionBundle, err = nutrition.LoadMVPBundle(bundlePath)
+			if err != nil {
+				logger.Error("failed to load nutrition MVP bundle", "file", bundlePath, "error", err)
+				os.Exit(1)
+			}
+			logger.Info("nutrition MVP bundle loaded", "file", bundlePath, "allowCandidates", nutritionFlags.AllowCandidates, "profiles", len(nutritionBundle.Profiles), "conversions", len(nutritionBundle.Conversions))
+		} else {
+			logger.Warn("NUTRITION_MVP_ENABLED=true but NUTRITION_MVP_BUNDLE_FILE is empty; nutrition will stay hidden")
+		}
+	}
+
 	handler := httpapi.NewHandler(httpapi.ServerConfig{
-		Auth:       authService,
-		Recovery:   recoveryService,
-		Notebook:   notebookStore,
-		Store:      store,
-		ChatClient: chatClient,
-		RatePerMin: ratePerMin,
-		Logger:     logger,
+		NutritionBundle: nutritionBundle,
+		NutritionFlags:  nutritionFlags,
+		Auth:            authService,
+		Recovery:        recoveryService,
+		Notebook:        notebookStore,
+		Store:           store,
+		ChatClient:      chatClient,
+		RatePerMin:      ratePerMin,
+		Logger:          logger,
 	})
 
 	srv := &http.Server{
@@ -210,4 +232,16 @@ func envIntOrDefault(key string, fallback int) int {
 		return fallback
 	}
 	return v
+}
+
+func envBoolOrDefault(key string, fallback bool) bool {
+	raw := strings.ToLower(strings.TrimSpace(os.Getenv(key)))
+	switch raw {
+	case "1", "true", "yes", "on":
+		return true
+	case "0", "false", "no", "off":
+		return false
+	default:
+		return fallback
+	}
 }

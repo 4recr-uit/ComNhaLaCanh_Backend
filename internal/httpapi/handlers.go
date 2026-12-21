@@ -22,11 +22,13 @@ import (
 const maxBodyBytes = 1 << 20 // 1 MiB
 
 type Handlers struct {
-	logger     *slog.Logger
-	store      catalog.Store
-	engine     *recommendation.Engine
-	chat       *chat.Service
-	readyCheck func(ctx context.Context) error
+	nutritionBundle *nutrition.MVPBundle
+	nutritionFlags  nutrition.MVPFlags
+	logger          *slog.Logger
+	store           catalog.Store
+	engine          *recommendation.Engine
+	chat            *chat.Service
+	readyCheck      func(ctx context.Context) error
 }
 
 func NewHandlers(store catalog.Store, engine *recommendation.Engine, chatSvc *chat.Service) *Handlers {
@@ -254,7 +256,12 @@ func (h *Handlers) GetRecipe(w http.ResponseWriter, r *http.Request) {
 		scaledIngs = append(scaledIngs, dto)
 	}
 
-	est := nutrition.Calculate(rec, ingMap, servings)
+	var est nutrition.Estimate
+	if h.nutritionFlags.Enabled {
+		est = h.nutritionBundle.CalculateWithFlags(rec, ingMap, servings, h.nutritionFlags)
+	} else {
+		est = nutrition.Calculate(rec, ingMap, servings)
+	}
 	baseNutrition := est
 	quantities := make(map[string]float64)
 	for _, line := range rec.Ingredients {
