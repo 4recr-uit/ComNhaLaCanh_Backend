@@ -266,3 +266,7 @@ go build -o bin/api.exe ./cmd/api
 go build -o bin/import.exe ./cmd/import
 go build -o bin/migrate.exe ./cmd/migrate
 ```
+
+## Application category normalization
+
+Recipe API groups are normalized for the existing Android filters while preserving source categories and IDs. No backend schema migration or reimport is needed. See [category rules, compatibility and verification](docs/RECIPE_CATEGORIES.md).

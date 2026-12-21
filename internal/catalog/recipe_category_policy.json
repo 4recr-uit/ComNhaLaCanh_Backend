@@ -1,0 +1,888 @@
+{
+  "version": 1,
+  "description": "Application meal groups, independent of source cooking-method categories. Source category and IDs remain unchanged. First matching rule wins; uncertain or out-of-scope recipes remain other.",
+  "canonical": [
+    "main",
+    "soup",
+    "vegetable"
+  ],
+  "soupCategories": [
+    "mon canh",
+    "mon sup",
+    "canh",
+    "sup"
+  ],
+  "mainCategories": [
+    "mon man",
+    "mon tu ga",
+    "mon tu bo",
+    "mon tu heo",
+    "mon tu lon",
+    "mon tu ca",
+    "mon tu hai san"
+  ],
+  "vegetableCategories": [
+    "mon rau",
+    "rau cu",
+    "mon dau hu",
+    "mon dau phu"
+  ],
+  "otherCategories": [
+    "mon banh",
+    "mon che",
+    "mon kem",
+    "mon trang mieng",
+    "an vat",
+    "thuc uong",
+    "do uong",
+    "sinh to",
+    "tra sua",
+    "nuoc ep",
+    "mon chao",
+    "mon com",
+    "mon bun",
+    "mon pho",
+    "mon mi",
+    "mon nuoc",
+    "mon lau"
+  ],
+  "otherTitlePrefixes": [
+    "banh",
+    "che",
+    "kem",
+    "sinh to",
+    "nuoc ep",
+    "tra",
+    "ca phe",
+    "ca cao",
+    "cocktail",
+    "smoothie",
+    "chao",
+    "com",
+    "bun",
+    "pho",
+    "mi",
+    "hu tieu",
+    "lau"
+  ],
+  "soupTitlePrefixes": [
+    "canh",
+    "súp",
+    "sup",
+    "soup"
+  ],
+  "soupTitleExclusions": [
+    "cánh",
+    "canh ga chien",
+    "canh ga nuong",
+    "canh ga rim",
+    "canh ga sot"
+  ],
+  "ignoredIngredientPrefixes": [
+    "nuoc mam",
+    "nuoc cot",
+    "nuoc dung",
+    "nuoc sot",
+    "nuoc tuong",
+    "nuoc loc",
+    "mam",
+    "dau hao",
+    "dau an",
+    "dau me",
+    "dau o liu",
+    "dau olive",
+    "sua",
+    "pho mai",
+    "bot",
+    "gia vi",
+    "hat nem",
+    "sot",
+    "tuong",
+    "duong",
+    "muoi",
+    "tieu",
+    "toi",
+    "gung",
+    "rau thom",
+    "rau ram",
+    "rau mui",
+    "ngo ri",
+    "ngo gai",
+    "rau ngo",
+    "la chanh",
+    "la que",
+    "hung que",
+    "hung lui",
+    "hanh la",
+    "hanh tim",
+    "hanh kho"
+  ],
+  "plantProteinExclusions": [
+    "ca chua",
+    "ca tim",
+    "ca rot",
+    "ca phao",
+    "ca bat",
+    "ca dai",
+    "ca phe",
+    "ca cao",
+    "trung chay",
+    "thit chay",
+    "thit bo chay",
+    "thit heo chay",
+    "ca chay",
+    "ga chay",
+    "cha chay",
+    "gio chay",
+    "bo chay"
+  ],
+  "proteinPrefixes": [
+    "thit",
+    "ca",
+    "tom",
+    "tep",
+    "muc",
+    "bach tuoc",
+    "ngheu",
+    "ngao",
+    "so",
+    "hen",
+    "hau",
+    "cua",
+    "ghe",
+    "oc",
+    "luon",
+    "ech",
+    "ga",
+    "vit",
+    "ngan",
+    "ngong",
+    "heo",
+    "lon",
+    "suon",
+    "trung",
+    "gio",
+    "cha",
+    "xuc xich",
+    "lap xuong",
+    "jambon",
+    "bo vien",
+    "bo bit tet",
+    "canh ga",
+    "canh vit",
+    "dui ga",
+    "uc ga",
+    "chan ga",
+    "gan",
+    "tim",
+    "long",
+    "bao tu",
+    "da day",
+    "bap bo",
+    "duoi bo",
+    "dau ca",
+    "dau tom",
+    "xuong"
+  ],
+  "accentedProteinPrefixes": [
+    "bò",
+    "bồ câu"
+  ],
+  "vegetablePrefixes": [
+    "rau",
+    "cai",
+    "bap cai",
+    "bong cai",
+    "sup lo",
+    "su hao",
+    "su su",
+    "kho qua",
+    "muop dang",
+    "muop",
+    "bi",
+    "mang",
+    "gia",
+    "dau que",
+    "dau dua",
+    "dau bap",
+    "dau rong",
+    "dau co ve",
+    "dau ha lan",
+    "dau hu",
+    "dau phu",
+    "nam",
+    "ca tim",
+    "ca chua",
+    "ca rot",
+    "ca phao",
+    "ca bat",
+    "cu cai",
+    "cu sen",
+    "bong thien ly",
+    "atiso",
+    "mit non",
+    "hoa chuoi",
+    "bap chuoi",
+    "rong bien",
+    "dua leo",
+    "dua chuot",
+    "du du xanh",
+    "dua cai",
+    "kim chi",
+    "thit chay",
+    "ca chay",
+    "ga chay",
+    "cha chay",
+    "gio chay",
+    "trung chay",
+    "xa lach",
+    "sa lach",
+    "can tay",
+    "can ta",
+    "khoai tay",
+    "khoai lang",
+    "khoai mon",
+    "hanh tay",
+    "bo chay"
+  ],
+  "cases": [
+    {
+      "name": "production-squid",
+      "title": "Mực xào tỏi",
+      "sourceCategory": "mon_xao",
+      "ingredients": [
+        {
+          "name": "Mực tươi",
+          "primary": true
+        },
+        {
+          "name": "Tỏi",
+          "primary": true
+        },
+        {
+          "name": "Dầu ăn",
+          "primary": true
+        },
+        {
+          "name": "Nước mắm",
+          "primary": true
+        }
+      ],
+      "expected": "main"
+    },
+    {
+      "name": "production-soup",
+      "title": "Canh hàu",
+      "sourceCategory": "mon_canh",
+      "ingredients": [
+        {
+          "name": "Hàu",
+          "primary": true
+        },
+        {
+          "name": "Cà chua",
+          "primary": true
+        }
+      ],
+      "expected": "soup"
+    },
+    {
+      "name": "water-spinach",
+      "title": "Rau muống xào tỏi",
+      "sourceCategory": "mon_xao",
+      "ingredients": [
+        {
+          "name": "Rau muống",
+          "primary": true
+        },
+        {
+          "name": "Tỏi",
+          "primary": true
+        },
+        {
+          "name": "Nước mắm",
+          "primary": true
+        }
+      ],
+      "expected": "vegetable"
+    },
+    {
+      "name": "mixed-beef",
+      "title": "Rau củ xào thịt bò",
+      "sourceCategory": "mon_xao",
+      "ingredients": [
+        {
+          "name": "Rau cải",
+          "primary": true
+        },
+        {
+          "name": "Thịt bò",
+          "primary": true
+        }
+      ],
+      "expected": "main"
+    },
+    {
+      "name": "tomato",
+      "title": "Cà chua xào",
+      "sourceCategory": "mon_xao",
+      "ingredients": [
+        {
+          "name": "Cà chua",
+          "primary": true
+        },
+        {
+          "name": "Nước mắm",
+          "primary": true
+        }
+      ],
+      "expected": "vegetable"
+    },
+    {
+      "name": "eggplant",
+      "title": "Cà tím nướng",
+      "sourceCategory": "mon_nuong",
+      "ingredients": [
+        {
+          "name": "Cà tím",
+          "primary": true
+        },
+        {
+          "name": "Dầu ăn",
+          "primary": true
+        }
+      ],
+      "expected": "vegetable"
+    },
+    {
+      "name": "carrot",
+      "title": "Cà rốt luộc",
+      "sourceCategory": "mon_luoc",
+      "ingredients": [
+        {
+          "name": "Cà rốt",
+          "primary": true
+        }
+      ],
+      "expected": "vegetable"
+    },
+    {
+      "name": "cabbage",
+      "title": "Bắp cải xào",
+      "sourceCategory": "Món xào",
+      "ingredients": [
+        {
+          "name": "Bắp cải",
+          "primary": true
+        },
+        {
+          "name": "Tỏi",
+          "primary": true
+        }
+      ],
+      "expected": "vegetable"
+    },
+    {
+      "name": "tofu",
+      "title": "Đậu hũ sốt cà chua",
+      "sourceCategory": "mon_chay",
+      "ingredients": [
+        {
+          "name": "Đậu hũ",
+          "primary": true
+        },
+        {
+          "name": "Cà chua",
+          "primary": true
+        }
+      ],
+      "expected": "vegetable"
+    },
+    {
+      "name": "tofu-meat",
+      "title": "Đậu hũ nhồi thịt",
+      "sourceCategory": "mon_chien",
+      "ingredients": [
+        {
+          "name": "Đậu hũ",
+          "primary": true
+        },
+        {
+          "name": "Thịt heo",
+          "primary": true
+        }
+      ],
+      "expected": "main"
+    },
+    {
+      "name": "mushroom",
+      "title": "Nấm kho tiêu",
+      "sourceCategory": "mon_kho",
+      "ingredients": [
+        {
+          "name": "Nấm rơm",
+          "primary": true
+        },
+        {
+          "name": "Nước mắm",
+          "primary": true
+        },
+        {
+          "name": "Tiêu",
+          "primary": true
+        }
+      ],
+      "expected": "vegetable"
+    },
+    {
+      "name": "meat-soup",
+      "title": "Canh rau ngót thịt băm",
+      "sourceCategory": "mon_canh",
+      "ingredients": [
+        {
+          "name": "Rau ngót",
+          "primary": true
+        },
+        {
+          "name": "Thịt heo",
+          "primary": true
+        }
+      ],
+      "expected": "soup"
+    },
+    {
+      "name": "soup-from-title",
+      "title": "Canh rau ngót",
+      "sourceCategory": "other",
+      "ingredients": [
+        {
+          "name": "Rau ngót",
+          "primary": true
+        }
+      ],
+      "expected": "soup"
+    },
+    {
+      "name": "accented-soup",
+      "title": "Súp gà kiểu Ý",
+      "sourceCategory": "mon_ham",
+      "ingredients": [
+        {
+          "name": "Thịt gà",
+          "primary": true
+        }
+      ],
+      "expected": "soup"
+    },
+    {
+      "name": "wing-is-not-soup",
+      "title": "Cánh gà chiên nước mắm",
+      "sourceCategory": "mon_chien",
+      "ingredients": [
+        {
+          "name": "Cánh gà",
+          "primary": true
+        }
+      ],
+      "expected": "main"
+    },
+    {
+      "name": "ascii-wing",
+      "title": "Canh ga chien nuoc mam",
+      "sourceCategory": "mon_chien",
+      "ingredients": [
+        {
+          "name": "Thịt gà",
+          "primary": true
+        }
+      ],
+      "expected": "main"
+    },
+    {
+      "name": "beef-accent",
+      "title": "Bò xào cần tây",
+      "sourceCategory": "mon_xao",
+      "ingredients": [
+        {
+          "name": "Bò",
+          "primary": true
+        },
+        {
+          "name": "Cần tây",
+          "primary": true
+        }
+      ],
+      "expected": "main"
+    },
+    {
+      "name": "butter-not-beef",
+      "title": "Nấm xào bơ",
+      "sourceCategory": "mon_xao",
+      "ingredients": [
+        {
+          "name": "Nấm",
+          "primary": true
+        },
+        {
+          "name": "Bơ",
+          "primary": true
+        }
+      ],
+      "expected": "vegetable"
+    },
+    {
+      "name": "fish-sauce-not-fish",
+      "title": "Rau cải luộc",
+      "sourceCategory": "mon_luoc",
+      "ingredients": [
+        {
+          "name": "Rau cải",
+          "primary": true
+        },
+        {
+          "name": "Nước mắm",
+          "primary": true
+        }
+      ],
+      "expected": "vegetable"
+    },
+    {
+      "name": "optional-meat",
+      "title": "Rau muống xào tỏi",
+      "sourceCategory": "mon_xao",
+      "ingredients": [
+        {
+          "name": "Rau muống",
+          "primary": true
+        },
+        {
+          "name": "Thịt bò",
+          "primary": false
+        }
+      ],
+      "expected": "vegetable"
+    },
+    {
+      "name": "braised-pork",
+      "title": "Thịt kho trứng",
+      "sourceCategory": "mon_kho",
+      "ingredients": [
+        {
+          "name": "Thịt heo",
+          "primary": true
+        },
+        {
+          "name": "Trứng gà",
+          "primary": true
+        }
+      ],
+      "expected": "main"
+    },
+    {
+      "name": "egg",
+      "title": "Trứng chiên cà chua",
+      "sourceCategory": "mon_chien",
+      "ingredients": [
+        {
+          "name": "Trứng gà",
+          "primary": true
+        },
+        {
+          "name": "Cà chua",
+          "primary": true
+        }
+      ],
+      "expected": "main"
+    },
+    {
+      "name": "seafood",
+      "title": "Tôm hấp sả",
+      "sourceCategory": "mon_hap",
+      "ingredients": [
+        {
+          "name": "Tôm sú",
+          "primary": true
+        },
+        {
+          "name": "Sả",
+          "primary": true
+        }
+      ],
+      "expected": "main"
+    },
+    {
+      "name": "soy-sauce",
+      "title": "Đậu que xào",
+      "sourceCategory": "mon_xao",
+      "ingredients": [
+        {
+          "name": "Đậu que",
+          "primary": true
+        },
+        {
+          "name": "Nước tương",
+          "primary": true
+        },
+        {
+          "name": "Dầu hào",
+          "primary": true
+        }
+      ],
+      "expected": "vegetable"
+    },
+    {
+      "name": "dessert",
+      "title": "Chè đậu xanh",
+      "sourceCategory": "mon_che",
+      "ingredients": [
+        {
+          "name": "Đậu xanh",
+          "primary": true
+        },
+        {
+          "name": "Sữa",
+          "primary": true
+        }
+      ],
+      "expected": "other"
+    },
+    {
+      "name": "smoothie",
+      "title": "Sinh tố bơ",
+      "sourceCategory": "sinh_to",
+      "ingredients": [
+        {
+          "name": "Bơ",
+          "primary": true
+        },
+        {
+          "name": "Sữa",
+          "primary": true
+        }
+      ],
+      "expected": "other"
+    },
+    {
+      "name": "cake-eggs",
+      "title": "Bánh bông lan",
+      "sourceCategory": "mon_banh",
+      "ingredients": [
+        {
+          "name": "Trứng gà",
+          "primary": true
+        },
+        {
+          "name": "Bột mì",
+          "primary": true
+        }
+      ],
+      "expected": "other"
+    },
+    {
+      "name": "cake-unknown-source",
+      "title": "Bánh trứng",
+      "sourceCategory": "other",
+      "ingredients": [
+        {
+          "name": "Trứng gà",
+          "primary": true
+        }
+      ],
+      "expected": "other"
+    },
+    {
+      "name": "drink-title",
+      "title": "Trà sữa",
+      "sourceCategory": "other",
+      "ingredients": [
+        {
+          "name": "Trứng gà",
+          "primary": true
+        }
+      ],
+      "expected": "other"
+    },
+    {
+      "name": "porridge",
+      "title": "Cháo thịt bằm",
+      "sourceCategory": "mon_chao",
+      "ingredients": [
+        {
+          "name": "Thịt heo",
+          "primary": true
+        }
+      ],
+      "expected": "other"
+    },
+    {
+      "name": "noodle-meal",
+      "title": "Phở bò",
+      "sourceCategory": "mon_nuoc",
+      "ingredients": [
+        {
+          "name": "Thịt bò",
+          "primary": true
+        }
+      ],
+      "expected": "other"
+    },
+    {
+      "name": "unknown-method",
+      "title": "Món mới",
+      "sourceCategory": "mon_xao",
+      "ingredients": [
+        {
+          "name": "Nguyên liệu chưa xác định",
+          "primary": true
+        }
+      ],
+      "expected": "other"
+    },
+    {
+      "name": "no-evidence",
+      "title": "Món mới",
+      "sourceCategory": "other",
+      "ingredients": [],
+      "expected": "other"
+    },
+    {
+      "name": "source-vegetables",
+      "title": "Món theo mùa",
+      "sourceCategory": "mon_rau",
+      "ingredients": [],
+      "expected": "vegetable"
+    },
+    {
+      "name": "source-main",
+      "title": "Món gia đình",
+      "sourceCategory": "mon_tu_ga",
+      "ingredients": [],
+      "expected": "main"
+    },
+    {
+      "name": "legacy-main",
+      "title": "Tên cũ",
+      "sourceCategory": "main",
+      "ingredients": [],
+      "expected": "main"
+    },
+    {
+      "name": "legacy-soup",
+      "title": "Tên cũ",
+      "sourceCategory": "soup",
+      "ingredients": [],
+      "expected": "soup"
+    },
+    {
+      "name": "legacy-vegetable",
+      "title": "Tên cũ",
+      "sourceCategory": "vegetable",
+      "ingredients": [],
+      "expected": "vegetable"
+    },
+    {
+      "name": "raw-spelling",
+      "title": "Canh hàu",
+      "sourceCategory": "  MÓN CANH  ",
+      "ingredients": [
+        {
+          "name": "Hàu",
+          "primary": true
+        }
+      ],
+      "expected": "soup"
+    },
+    {
+      "name": "word-boundary",
+      "title": "Món mới",
+      "sourceCategory": "other",
+      "ingredients": [
+        {
+          "name": "Cacao",
+          "primary": true
+        }
+      ],
+      "expected": "other"
+    },
+    {
+      "name": "vegan-substitute",
+      "title": "Thịt chay xào nấm",
+      "sourceCategory": "mon_chay",
+      "ingredients": [
+        {
+          "name": "Thịt chay",
+          "primary": true
+        },
+        {
+          "name": "Nấm",
+          "primary": true
+        }
+      ],
+      "expected": "vegetable"
+    },
+    {
+      "name": "salad-meat",
+      "title": "Gỏi gà bắp cải",
+      "sourceCategory": "mon_goi_salad",
+      "ingredients": [
+        {
+          "name": "Thịt gà",
+          "primary": true
+        },
+        {
+          "name": "Bắp cải",
+          "primary": true
+        }
+      ],
+      "expected": "main"
+    },
+    {
+      "name": "salad-veggie",
+      "title": "Gỏi rau củ",
+      "sourceCategory": "mon_goi_salad",
+      "ingredients": [
+        {
+          "name": "Cà rốt",
+          "primary": true
+        },
+        {
+          "name": "Bắp cải",
+          "primary": true
+        }
+      ],
+      "expected": "vegetable"
+    },
+    {
+      "name": "herbs-only",
+      "title": "Món chưa rõ",
+      "sourceCategory": "other",
+      "ingredients": [
+        {
+          "name": "Rau thơm",
+          "primary": true
+        },
+        {
+          "name": "Rau răm",
+          "primary": true
+        },
+        {
+          "name": "Ngò rí",
+          "primary": true
+        }
+      ],
+      "expected": "other"
+    },
+    {
+      "name": "nfd-vietnamese",
+      "title": "Súp gà",
+      "sourceCategory": "mon_ham",
+      "ingredients": [
+        {
+          "name": "Thịt gà",
+          "primary": true
+        }
+      ],
+      "expected": "soup"
+    }
+  ]
+}

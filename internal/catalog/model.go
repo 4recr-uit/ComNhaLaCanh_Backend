@@ -92,6 +92,7 @@ type Recipe struct {
 	Title            string             `json:"title"`
 	Summary          string             `json:"summary"`
 	Category         string             `json:"category"`
+	SourceCategory   string             `json:"sourceCategory,omitempty"`
 	Difficulty       string             `json:"difficulty"`
 	SpiceLevel       string             `json:"spiceLevel"`
 	TotalMinutes     *int               `json:"totalMinutes,omitempty"`
@@ -116,6 +117,7 @@ type RecipeSummary struct {
 	Title           string   `json:"title"`
 	Summary         string   `json:"summary"`
 	Category        string   `json:"category"`
+	SourceCategory  string   `json:"sourceCategory,omitempty"`
 	Difficulty      string   `json:"difficulty"`
 	SpiceLevel      string   `json:"spiceLevel"`
 	TotalMinutes    *int     `json:"totalMinutes,omitempty"`
@@ -134,6 +136,7 @@ func (r Recipe) ToSummary() RecipeSummary {
 		Title:           r.Title,
 		Summary:         r.Summary,
 		Category:        r.Category,
+		SourceCategory:  r.SourceCategory,
 		Difficulty:      r.Difficulty,
 		SpiceLevel:      r.SpiceLevel,
 		TotalMinutes:    r.TotalMinutes,

@@ -114,6 +114,9 @@ func (s *PostgresStore) snapshot(ctx context.Context) (*matchSnapshot, error) {
 	if err := tx.Commit(ctx); err != nil {
 		return nil, err
 	}
+	for i := range snap.recipes {
+		NormalizeRecipeCategory(&snap.recipes[i])
+	}
 	snap.titles = indexTitles(snap.recipes)
 	snap.expires = time.Now().Add(5 * time.Minute)
 	s.cached = snap

@@ -32,6 +32,7 @@ UniqueKeyLoader.add_constructor(yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG, 
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--android", type=Path)
+    parser.add_argument("--dataset", type=Path, help="Check the Python pipeline category policy copy")
     args = parser.parse_args()
     root = Path(__file__).resolve().parents[1]
     spec = yaml.load((root / "openapi.yaml").read_text(encoding="utf-8"), Loader=UniqueKeyLoader)
@@ -71,6 +72,16 @@ def main():
             if "$ref" in response:
                 response = spec["components"]["responses"][response["$ref"].rsplit("/", 1)[1]]
             assert response["content"]["application/json"]["schema"]["$ref"] == f"#/components/schemas/{case['responseSchema']}"
+    categories = json.loads((root / "internal/catalog/recipe_category_policy.json").read_text(encoding="utf-8"))
+    assert categories["version"] == 1 and categories["cases"]
+    expected_categories = {"main", "soup", "vegetable", "other"}
+    for schema_name in ("RecipeSummary", "RecipeDetail"):
+        fields = spec["components"]["schemas"][schema_name]["properties"]
+        assert set(fields["category"]["enum"]) == expected_categories
+        assert fields["sourceCategory"]["type"] == "string"
+    if args.dataset:
+        target = args.dataset / "src/recipe_dataset/processing/recipe_category_policy.json"
+        assert categories == json.loads(target.read_text(encoding="utf-8")), "Pipeline category policy drift"
     if args.android:
         for name in ("auth-v1.json", "auth-policy.json", "notebook-v1.json", "offline-recipes-v1.json"):
             source = json.loads((root / "contracts" / name).read_text(encoding="utf-8"))

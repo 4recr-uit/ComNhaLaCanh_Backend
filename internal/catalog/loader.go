@@ -137,6 +137,7 @@ func ValidateAndNormalizeDataset(ds *Dataset) error {
 			}
 			stepOrders[step.Order] = struct{}{}
 		}
+		NormalizeRecipeCategory(rec)
 		recipeIndex[rec.ID] = struct{}{}
 	}
 

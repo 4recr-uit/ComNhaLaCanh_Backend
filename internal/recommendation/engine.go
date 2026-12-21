@@ -246,7 +246,7 @@ func PassesFilters(rec catalog.Recipe, ingMap map[string]catalog.Ingredient, cat
 	if ContainsAvoidedIngredient(rec, ingMap, avoided) {
 		return false
 	}
-	if category != "" && category != "all" && rec.Category != category {
+	if !catalog.MatchesRecipeCategory(rec, category) {
 		return false
 	}
 	if maxMinutes != nil && *maxMinutes > 0 {

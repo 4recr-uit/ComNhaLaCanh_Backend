@@ -167,7 +167,7 @@ func (s *PostgresStore) UpsertDataset(ctx context.Context, ds Dataset) error {
 				tags = EXCLUDED.tags,
 				tips = EXCLUDED.tips,
 				updated_at = NOW()
-		`, rec.ID, rec.Title, searchText, rec.Summary, rec.Category, rec.Difficulty, rec.SpiceLevel,
+		`, rec.ID, rec.Title, searchText, rec.Summary, recipeStorageCategory(rec), rec.Difficulty, rec.SpiceLevel,
 			rec.TotalMinutes, rec.DefaultServings, rec.EditorialOrder,
 			rec.ImageURL, rec.ImageAlt, rec.ImageSourceURL, rec.ImageLicense, rec.ImageAttribution,
 			rec.Source, tagsJSON, tipsJSON); err != nil {
@@ -490,6 +490,7 @@ func (s *PostgresStore) GetRecipe(ctx context.Context, id string) (Recipe, error
 		return Recipe{}, err
 	}
 
+	NormalizeRecipeCategory(&rec)
 	return rec, nil
 }
 
@@ -569,7 +570,7 @@ func (s *PostgresStore) ListRecipes(ctx context.Context, filter RecipeFilter) (R
 				continue
 			}
 		}
-		if filter.Category != "" && filter.Category != "all" && rec.Category != filter.Category {
+		if !MatchesRecipeCategory(rec, filter.Category) {
 			continue
 		}
 		if filter.MaxMinutes > 0 && (rec.TotalMinutes == nil || *rec.TotalMinutes > filter.MaxMinutes) {
