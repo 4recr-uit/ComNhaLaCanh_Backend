@@ -39,10 +39,17 @@ printf '%s' "${rec_body}" | grep -q '"missingQty":200' || {
 echo "PASS POST /v1/recommendations (thit-kho-trung missing 200 g thit-ba-chi)"
 
 chat_payload='{"turnId":"smoke-1","recipeId":"thit-kho-trung","servings":4,"message":"Neu chi co 300 g thit ba chi thi nau 4 phan con thieu bao nhieu?","pantry":[{"ingredientId":"thit-ba-chi","quantity":300,"unit":"g"}]}'
-chat_body="$(curl -fsS --max-time 10 -X POST -H "Content-Type: application/json" -d "${chat_payload}" "${BASE_URL}/v1/chat")"
+guest_code="$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' -X POST -H "Content-Type: application/json" -d "${chat_payload}" "${BASE_URL}/v1/chat")"
+[ "${guest_code}" = "401" ] || { echo "FAIL guest AI access returned ${guest_code}, expected 401" >&2; exit 1; }
+echo 'PASS guest POST /v1/chat requires login'
+if [ -n "${SMOKE_ACCESS_TOKEN:-}" ]; then
+chat_body="$(curl -fsS --max-time 10 -X POST -H "Authorization: Bearer ${SMOKE_ACCESS_TOKEN}" -H "Content-Type: application/json" -d "${chat_payload}" "${BASE_URL}/v1/chat")"
 printf '%s' "${chat_body}" | grep -q '"recipeId":"thit-kho-trung"' || {
     echo "FAIL POST /v1/chat: unexpected response: ${chat_body}" >&2
     exit 1
 }
-echo "PASS POST /v1/chat"
+echo "PASS authenticated POST /v1/chat"
+else
+    echo 'SKIP authenticated AI response: provide SMOKE_ACCESS_TOKEN (no anonymous fallback)'
+fi
 echo "==> All smoke tests passed."

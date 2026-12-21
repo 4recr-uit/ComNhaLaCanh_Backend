@@ -1,5 +1,6 @@
 ﻿param(
-    [string]$BaseUrl = $(if ($env:BASE_URL) { $env:BASE_URL } else { "http://127.0.0.1:8080" })
+    [string]$BaseUrl = $(if ($env:BASE_URL) { $env:BASE_URL } else { "http://127.0.0.1:8080" }),
+    [string]$AccessToken = $env:SMOKE_ACCESS_TOKEN
 )
 
 $ErrorActionPreference = "Stop"
@@ -88,9 +89,21 @@ $chatPayload = @{
     )
 } | ConvertTo-Json -Depth 4
 
-$chatResp = Invoke-RestMethod -Method Post -Uri "$BaseUrl/v1/chat" -ContentType "application/json" -Body $chatPayload -TimeoutSec 10
-if ([string]::IsNullOrWhiteSpace($chatResp.reply) -or $chatResp.calculation.recipeId -ne "thit-kho-trung") {
-    throw "FAIL POST /v1/chat: unexpected response $($chatResp | ConvertTo-Json -Compress)"
+$guestRejected = $false
+try {
+    Invoke-RestMethod -Method Post -Uri "$BaseUrl/v1/chat" -ContentType "application/json" -Body $chatPayload -TimeoutSec 10 | Out-Null
+} catch {
+    if ($_.Exception.Response -and [int]$_.Exception.Response.StatusCode -eq 401) { $guestRejected = $true } else { throw }
 }
-Write-Host "PASS POST /v1/chat"
+if (-not $guestRejected) { throw 'FAIL guest can access Bep AI' }
+Write-Host 'PASS guest POST /v1/chat requires login'
+if (-not [string]::IsNullOrWhiteSpace($AccessToken)) {
+    $chatResp = Invoke-RestMethod -Method Post -Uri "$BaseUrl/v1/chat" -Headers @{ Authorization = "Bearer $AccessToken" } -ContentType "application/json" -Body $chatPayload -TimeoutSec 10
+    if ([string]::IsNullOrWhiteSpace($chatResp.reply) -or $chatResp.calculation.recipeId -ne "thit-kho-trung") {
+        throw 'FAIL authenticated POST /v1/chat: unexpected response'
+    }
+    Write-Host 'PASS authenticated POST /v1/chat'
+} else {
+    Write-Host 'SKIP authenticated AI response: provide SMOKE_ACCESS_TOKEN (no anonymous fallback)'
+}
 Write-Host "==> All smoke tests passed."
