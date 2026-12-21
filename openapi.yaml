@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Cơm Nhà Lá Cành API
-  version: 1.5.0
+  version: 1.6.0
   description: |
     Backend Go cho ứng dụng Cơm Nhà Lá Cành (gợi ý món từ tủ lạnh, định lượng theo khẩu phần,
     ước tính dinh dưỡng và trợ lý Bếp AI kiểm chứng bởi Go).
@@ -547,6 +547,11 @@ paths:
   /v1/chat:
     post:
       summary: Hỏi đáp Bếp AI kèm kiểm chứng số liệu từ Go
+      description: >-
+        Yêu cầu phiên tài khoản hợp lệ. Kiểm tra phiên trước khi xử lý câu hỏi hoặc gọi AI.
+        Khách nhận 401; dịch vụ tài khoản không khả dụng không cho phép dùng ẩn danh.
+        Android cần gửi Bearer token; các API tìm món, công thức và gợi ý vẫn công khai.
+      security: [{ BearerAuth: [] }]
       requestBody:
         required: true
         content:
@@ -574,6 +579,10 @@ paths:
                 $ref: "#/components/schemas/ChatResponse"
         "400":
           $ref: "#/components/responses/InvalidInput"
+        "401":
+          $ref: "#/components/responses/AuthUnauthenticated"
+        "403":
+          $ref: "#/components/responses/AuthForbidden"
         "404":
           $ref: "#/components/responses/NotFound"
         "429":

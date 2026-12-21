@@ -84,6 +84,7 @@ try {
     $registerBody = @{ displayName = "Docker E2E"; email = $authEmail; password = $authPassword } | ConvertTo-Json -Compress
     $registered = Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:$TestPort/v1/auth/register" -ContentType "application/json" -Body $registerBody -TimeoutSec 10
     if ($registered.user.emailVerified) { throw "Email E2E account unexpectedly reports verified email" }
+    & "$PSScriptRoot\smoke-test.ps1" -BaseUrl "http://127.0.0.1:$TestPort" -AccessToken $registered.accessToken
     $profile = Invoke-RestMethod -Method Get -Uri "http://127.0.0.1:$TestPort/v1/me" -Headers @{ Authorization = "Bearer $($registered.accessToken)" } -TimeoutSec 10
     if ($profile.email -ne $authEmail -or $profile.emailVerified) { throw "Registered account profile does not match" }
     $notebookHeaders = @{ Authorization = "Bearer $($registered.accessToken)" }
@@ -117,6 +118,13 @@ try {
         if ($_.Exception.Response -and [int]$_.Exception.Response.StatusCode -eq 401) { $profileRejected = $true } else { throw }
     }
     if (-not $profileRejected) { throw "Logged-out access token still reads /v1/me" }
+    $revokedChatRejected = $false
+    try {
+        Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:$TestPort/v1/chat" -Headers @{ Authorization = "Bearer $($rotated.accessToken)" } -ContentType 'application/json' -Body '{"turnId":"revoked","message":"Hello"}' -TimeoutSec 10 | Out-Null
+    } catch {
+        if ($_.Exception.Response -and [int]$_.Exception.Response.StatusCode -eq 401) { $revokedChatRejected = $true } else { throw }
+    }
+    if (-not $revokedChatRejected) { throw 'Logged-out access token still uses AI' }
     Write-Host "PASS email registration, login, profile, refresh, and logout"
 
     Write-Host "==> 9. Restart API and verify volume survives down"

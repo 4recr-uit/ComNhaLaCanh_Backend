@@ -25,6 +25,21 @@ were removed. See [AUTH_GOOGLE.md](../docs/AUTH_GOOGLE.md).
 The Google token in the fixture is synthetic; only tests replace the external verifier.
 Runtime never accepts a mock token and has no in-memory authentication fallback.
 
+## Guest access and chat authentication (OpenAPI 1.6.0)
+
+`POST /v1/chat` requires `BearerAuth`; missing, invalid, expired or revoked sessions
+return `401 UNAUTHENTICATED` before content parsing or inference. Authentication
+unavailability never falls back to anonymous chat. Chat responses are `no-store`.
+Catalog, ingredient search, recipe details/nutrition and recommendations remain public.
+The validator asserts this boundary in addition to checking the existing shared fixtures.
+Go tests cover authentication failures without inference and real PostgreSQL session
+expiry, refresh, revocation, disabled users and account isolation. Android checks the
+same HTTP contract in `AiAccessBackendTest` against an isolated local API.
+
+This changes access requirements for older Android clients that send no Bearer token;
+coordinate client/server rollout. It adds no database migration. Local grounded and
+Qwen chat both require a valid account; MemoryStore has no anonymous AI exception.
+
 ## Notebook protocol (migration 000006)
 
 `GET /v1/me/favorites` returns the complete `{revision, savedIds}` snapshot, including

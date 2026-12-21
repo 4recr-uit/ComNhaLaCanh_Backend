@@ -1,5 +1,22 @@
 # Cơm Nhà Lá Cành · Backend Go
 
+## Quyền khách và Bếp AI
+
+`POST /v1/chat` yêu cầu `Authorization: Bearer <accessToken>` và session tài khoản hợp lệ.
+Backend kiểm tra phiên trước khi đọc câu hỏi hoặc gọi mô hình; khách/token không hợp lệ,
+hết hạn hoặc bị thu hồi nhận `401 UNAUTHENTICATED`. Không có đường dùng AI ẩn danh khi
+dịch vụ auth/DB không sẵn sàng. Response chat dùng `Cache-Control: no-store`.
+
+API nguyên liệu, tìm/lọc món, chi tiết công thức/dinh dưỡng và `POST /v1/recommendations`
+vẫn công khai. Sổ tay/tải offline của khách do Android lưu riêng trên thiết bị;
+`/v1/me` và `/v1/me/favorites` vẫn yêu cầu tài khoản.
+
+OpenAPI **1.6.0**, không thêm migration. Android cũ không gửi Bearer chat sẽ nhận 401;
+cần phát hành Android hỗ trợ token và phối hợp thời điểm áp dụng backend. MemoryStore
+không có session store nên không dùng được AI, kể cả `CHAT_MODE=local`. Đợt quyền khách
+được đóng gói trên `feat/access-policy`, chưa tạo PR/merge/deploy trong lượt này;
+Sổ tay offline trước đó đã commit/push trên `feat/sync`.
+
 ## Dữ liệu cho Sổ tay offline
 
 `GET /v1/recipes/{id}` bổ sung trường tùy chọn **`offlineScaling`** cho khách và tài khoản,
@@ -12,13 +29,14 @@ Phép tính dinh dưỡng cộng một basis ổn định trước khi nhân s�
 tránh sai khác do thứ tự tính ở các mức khẩu phần. Fixture dùng chung
 [`offline-recipes-v1.json`](contracts/offline-recipes-v1.json) đối chiếu 70 trường hợp Go/Android.
 Không có migration mới; schema mới nhất vẫn là 000006. Android vẫn dùng được với server cũ,
-nhưng điều chỉnh từ số đã làm tròn sẽ có cảnh báo. Đợt offline hiện chưa commit hoặc deploy.
+nhưng điều chỉnh từ số đã làm tròn sẽ có cảnh báo. Đợt offline đã commit/push đến `ab5cc2f`;
+chưa nghiệm thu production trong phiên này.
 
 ## Đồng bộ Sổ tay theo tài khoản
 
 Đã triển khai `GET /v1/me/favorites` và `POST /v1/me/favorites`, cần Bearer session hợp lệ,
 PostgreSQL và migration **`000006_notebook_sync`**. Chạy migration trước khi nâng cấp API.
-Chế độ MemoryStore vẫn phục vụ API nấu ăn; đồng bộ trả 503 khi không có kho dữ liệu tài khoản.
+Chế độ MemoryStore vẫn phục vụ catalog và gợi ý thường; đồng bộ trả 503 khi không có kho dữ liệu tài khoản.
 
 - GET trả snapshot đầy đủ `{revision, savedIds}`; danh sách của tài khoản mới rỗng.
 - POST nhận `{operationId, recipeId, saved, baseRevision}`. `saved=false` là bỏ lưu.
@@ -144,7 +162,7 @@ openapi.yaml           # Hợp đồng OpenAPI 3.1 đầy đủ ví dụ thành 
 
 ## Khởi chạy nhanh (Chế độ MemoryStore không cần PostgreSQL)
 
-Mặc định nếu để trống `DATABASE_URL`, server tự nạp `data/seed.json` vào `MemoryStore` và dùng `LocalGroundedClient` cho `POST /v1/chat`:
+Mặc định nếu để trống `DATABASE_URL`, server tự nạp `data/seed.json` vào `MemoryStore` để phục vụ catalog/gợi ý. AI vẫn yêu cầu tài khoản: MemoryStore không có auth nên khách nhận 401, request có Bearer nhận 503; muốn thử AI local cần PostgreSQL/migration và tài khoản thử nghiệm:
 
 ```powershell
 go run ./cmd/api
@@ -167,6 +185,12 @@ docker compose run --rm import
 docker compose up -d api
 .\scripts\smoke-test.ps1
 ```
+
+Smoke test luôn kiểm tra khách nhận 401 khi gọi chat. Để kiểm tra thêm câu trả lời AI,
+truyền token của tài khoản thử nghiệm qua biến môi trường `SMOKE_ACCESS_TOKEN` hoặc
+tham số PowerShell `-AccessToken`; script không tự tạo tài khoản hoặc in token.
+Docker E2E tạo tài khoản trong DB biệt lập và chạy cả nhánh khách lẫn nhánh đăng nhập,
+sau đó kiểm tra token đã logout không còn dùng được AI. Script shell dùng cùng biến môi trường.
 
 ### Chạy Go trực tiếp trên máy local kết nối PostgreSQL trong Docker
 

@@ -53,12 +53,13 @@ func TestRun014Chat(t *testing.T) {
 		t.Fatal(err)
 	}
 	client := chat.NewQwenClient(fmt.Sprintf("http://127.0.0.1:%d", port), "loopback-test-only", "", 4*time.Second)
-	handler := NewHandler(ServerConfig{Store: store, ChatClient: client, Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), RatePerMin: 2000})
+	handler := NewHandler(ServerConfig{Auth: chatTestAccounts{}, Store: store, ChatClient: client, Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), RatePerMin: 2000})
 	run := func(q, id string, servings int) chat.Response {
 		t.Helper()
 		b, _ := json.Marshal(chat.Request{TurnID: "offline", Message: q, RecipeID: id, Servings: servings})
 		req := httptest.NewRequest(http.MethodPost, "/v1/chat", bytes.NewReader(b))
 		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Authorization", "Bearer test-chat-access")
 		w := httptest.NewRecorder()
 		handler.ServeHTTP(w, req)
 		var got chat.Response

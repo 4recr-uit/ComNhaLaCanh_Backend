@@ -59,7 +59,7 @@ func NewHandler(cfg ServerConfig) http.Handler {
 	mux.HandleFunc("GET /v1/recipes", h.ListRecipes)
 	mux.HandleFunc("GET /v1/recipes/{id}", h.GetRecipe)
 	mux.HandleFunc("POST /v1/recommendations", h.Recommend)
-	mux.HandleFunc("POST /v1/chat", h.Chat)
+	mux.HandleFunc("POST /v1/chat", requireAccount(cfg.Auth, h.Chat))
 
 	limiter := NewRateLimiter(cfg.RatePerMin)
 

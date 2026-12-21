@@ -96,6 +96,7 @@ auth_email="docker-e2e-$(date +%s)-$$@example.test"
 auth_password="a sufficiently long e2e password"
 register_body="$(printf '{"displayName":"Docker E2E","email":"%s","password":"%s"}' "$auth_email" "$auth_password")"
 register_response="$(curl -fsS -X POST -H 'Content-Type: application/json' --data-binary "$register_body" "http://127.0.0.1:${TEST_PORT}/v1/auth/register")"
+SMOKE_ACCESS_TOKEN="$(printf '%s' "$register_response" | python3 -c 'import json,sys; print(json.load(sys.stdin)["accessToken"])')" BASE_URL="http://127.0.0.1:${TEST_PORT}" sh scripts/smoke-test.sh
 printf '%s' "$register_response" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["user"]["emailVerified"] is False'
 me_response="$(curl -fsS -H "Authorization: Bearer $(printf '%s' "$register_response" | python3 -c 'import json,sys; print(json.load(sys.stdin)["accessToken"])')" "http://127.0.0.1:${TEST_PORT}/v1/me")"
 printf '%s' "$me_response" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["emailVerified"] is False'
@@ -132,6 +133,8 @@ logout_status="$(curl -sS -o /dev/null -w '%{http_code}' -X POST -H 'Content-Typ
 [ "$logout_status" = "204" ] || { echo "Email session logout returned ${logout_status}, expected 204" >&2; exit 1; }
 me_after_logout="$(curl -sS -o /dev/null -w '%{http_code}' -H "Authorization: Bearer ${rotated_access}" "http://127.0.0.1:${TEST_PORT}/v1/me")"
 [ "$me_after_logout" = "401" ] || { echo "Logged-out access token returned ${me_after_logout}, expected 401" >&2; exit 1; }
+chat_after_logout="$(curl -sS -o /dev/null -w '%{http_code}' -X POST -H "Authorization: Bearer ${rotated_access}" -H 'Content-Type: application/json' -d '{"turnId":"revoked","message":"Hello"}' "http://127.0.0.1:${TEST_PORT}/v1/chat")"
+[ "$chat_after_logout" = "401" ] || { echo "Logged-out access token still uses AI" >&2; exit 1; }
 echo "PASS email registration, login, profile, refresh, and logout"
 
 echo "==> 9. Restart & recreate API container and verify data + SIGTERM"
