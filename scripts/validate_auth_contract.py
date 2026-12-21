@@ -37,6 +37,9 @@ def main():
     spec = yaml.load((root / "openapi.yaml").read_text(encoding="utf-8"), Loader=UniqueKeyLoader)
     validate(spec)
     fixture = json.loads((root / "contracts/auth-v1.json").read_text(encoding="utf-8"))
+    auth_count = len(fixture["cases"])
+    notebook = json.loads((root / "contracts/notebook-v1.json").read_text(encoding="utf-8"))
+    fixture["cases"].extend(notebook["cases"])
     for case in fixture["cases"]:
         operation = spec["paths"][case["path"]][case["method"].lower()]
         assert str(case["status"]) in operation["responses"], case["operation"]
@@ -54,11 +57,11 @@ def main():
                 response = spec["components"]["responses"][response["$ref"].rsplit("/", 1)[1]]
             assert response["content"]["application/json"]["schema"]["$ref"] == f"#/components/schemas/{case['responseSchema']}"
     if args.android:
-        for name in ("auth-v1.json", "auth-policy.json"):
+        for name in ("auth-v1.json", "auth-policy.json", "notebook-v1.json"):
             source = json.loads((root / "contracts" / name).read_text(encoding="utf-8"))
             target = json.loads((args.android / "app/src/test/resources/contracts" / name).read_text(encoding="utf-8"))
             assert source == target, f"Android fixture drift: {name}"
-    print(f"OpenAPI valid; {len(fixture['cases'])} auth examples valid; Android fixture check: {bool(args.android)}")
+    print(f"OpenAPI valid; {auth_count} auth and {len(notebook['cases'])} notebook examples valid; Android fixture check: {bool(args.android)}")
 
 
 if __name__ == "__main__":

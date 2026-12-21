@@ -4,6 +4,13 @@ Tài liệu này dành cho kỹ sư trực tiếp vận hành server khi đóng 
 
 Public domain hiện tại: `https://api.hdatuan.dev` (cổng nội bộ mặc định `8080`).
 
+**Nâng cấp đồng bộ Sổ tay:** image mới cần migration `000006_notebook_sync` trước khi khởi động API.
+Không cần biến môi trường mới. Backup nhất quán phải gồm cả `notebook_sync_state`,
+`notebook_favorites` và `notebook_operations`; receipt phải đi cùng dữ liệu để request gửi lại
+không làm sống lại món đã bỏ lưu. Rollback migration 000006 sẽ xóa toàn bộ Sổ tay trên server;
+không dùng rollback schema như thao tác quay về binary cũ thông thường. Bản Android cũ vẫn
+lưu Sổ tay local; Android mới có thể giữ hàng đợi khi backend chưa nâng cấp và trả 404/503.
+
 ---
 
 ## 1. Kiến trúc Docker

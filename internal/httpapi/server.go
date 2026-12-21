@@ -7,6 +7,7 @@ import (
 
 	"comnhalacanh-backend/internal/catalog"
 	"comnhalacanh-backend/internal/chat"
+	"comnhalacanh-backend/internal/notebook"
 	"comnhalacanh-backend/internal/recommendation"
 )
 
@@ -19,6 +20,7 @@ type ReadinessChecker interface {
 type ServerConfig struct {
 	Auth       AuthService
 	Recovery   RecoveryService
+	Notebook   notebook.Store
 	Store      catalog.Store
 	ChatClient chat.InferenceClient
 	RatePerMin int
@@ -49,6 +51,7 @@ func NewHandler(cfg ServerConfig) http.Handler {
 	mux := http.NewServeMux()
 	mountAuth(mux, cfg.Auth)
 	mountRecovery(mux, cfg.Recovery)
+	mountNotebook(mux, cfg.Auth, cfg.Notebook)
 	mux.HandleFunc("GET /healthz", h.Healthz)
 	mux.HandleFunc("GET /readyz", h.Readyz)
 	mux.HandleFunc("GET /v1/ingredients", h.SearchIngredients)

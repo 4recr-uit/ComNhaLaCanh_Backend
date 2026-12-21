@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Cơm Nhà Lá Cành API
-  version: 1.3.0
+  version: 1.4.0
   description: |
     Backend Go cho ứng dụng Cơm Nhà Lá Cành (gợi ý món từ tủ lạnh, định lượng theo khẩu phần,
     ước tính dinh dưỡng và trợ lý Bếp AI kiểm chứng bởi Go).
@@ -12,6 +12,72 @@ servers:
     description: Local development server
 
 paths:
+  /v1/me/favorites:
+    get:
+      operationId: getNotebook
+      tags: [Notebook]
+      x-implementation-status: implemented
+      summary: Đọc toàn bộ Sổ tay của tài khoản đang đăng nhập
+      description: >-
+        Snapshot đầy đủ, gồm revision tăng đơn điệu và tập ID món đã lưu.
+        Một ID không còn trong catalog vẫn được giữ cho đến khi người dùng bỏ lưu.
+        Không tự nhập dữ liệu khách. Mọi response đều có Cache-Control no-store.
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Snapshot Sổ tay, tài khoản mới có revision 0 và savedIds rỗng
+          headers:
+            Cache-Control: { schema: { type: string, const: no-store } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/NotebookSnapshot' }
+        '401': { $ref: '#/components/responses/AuthUnauthenticated' }
+        '403': { $ref: '#/components/responses/AuthForbidden' }
+        '429': { $ref: '#/components/responses/AuthRateLimited' }
+        '503': { $ref: '#/components/responses/AuthUnavailable' }
+    post:
+      operationId: mutateNotebook
+      tags: [Notebook]
+      x-implementation-status: implemented
+      summary: Thêm hoặc bỏ lưu một món với revision và mã thao tác
+      description: >-
+        operationId là UUID mới cho mỗi ý định. Server tuần tự hóa ghi theo user.
+        Khi baseRevision khớp, áp dụng đúng món, tăng revision kể cả thao tác no-op
+        và ghi receipt trong cùng transaction. Gửi lại chính xác cùng operationId/body
+        trả snapshot HIỆN TẠI mà không ghi lại. Giữ receipt suốt vòng đời tài khoản;
+        dùng lại mã với body khác trả 400. Mã giống nhau ở hai user độc lập với nhau.
+        Nếu baseRevision cũ, trả 409/current và không tiêu thụ mã: client nhận snapshot,
+        áp lại các ý định chưa gửi theo từng món, tạo mã mới với revision mới rồi thử lại.
+        Với cùng món, ý định được server chấp nhận sau cùng quyết định trạng thái;
+        không dùng đồng hồ thiết bị hoặc thay thế toàn bộ danh sách từ snapshot cũ.
+        Không có tombstone riêng vì client thay snapshot đầy đủ rồi overlay outbox.
+        Không bỏ outbox trước khi lưu bền response thành công. Khi mất response,
+        giữ nguyên operationId và body, kể cả qua lần mở app tiếp theo.
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NotebookMutation' }
+      responses:
+        '200':
+          description: Đã áp dụng hoặc nhận diện thao tác gửi lại; trả snapshot hiện tại
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/NotebookSnapshot' }
+        '409':
+          description: Revision cũ, thao tác chưa được áp dụng
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/NotebookConflict' }
+        '400': { $ref: '#/components/responses/AuthInvalidInput' }
+        '401': { $ref: '#/components/responses/AuthUnauthenticated' }
+        '403': { $ref: '#/components/responses/AuthForbidden' }
+        '422':
+          description: Đạt giới hạn 5000 món; chưa áp dụng hoặc lưu receipt, cần bỏ lưu trước khi thêm
+        '429': { $ref: '#/components/responses/AuthRateLimited' }
+        '503': { $ref: '#/components/responses/AuthUnavailable' }
+
   /v1/auth/forgot-password:
     post:
       operationId: forgotPassword
@@ -622,6 +688,40 @@ components:
               requestId: 8f14e45fceea167a
 
   schemas:
+    NotebookSnapshot:
+      type: object
+      additionalProperties: false
+      required: [revision, savedIds]
+      properties:
+        revision: { type: integer, format: int64, minimum: 0 }
+        savedIds:
+          type: array
+          maxItems: 5000
+          uniqueItems: true
+          items: { type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$' }
+    NotebookMutation:
+      type: object
+      additionalProperties: false
+      required: [operationId, recipeId, saved, baseRevision]
+      properties:
+        operationId: { type: string, format: uuid, pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' }
+        recipeId: { type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$' }
+        saved: { type: boolean }
+        baseRevision: { type: integer, format: int64, minimum: 0 }
+    NotebookConflict:
+      type: object
+      additionalProperties: false
+      required: [error, current]
+      properties:
+        error:
+          type: object
+          required: [code, message, retryable]
+          properties:
+            code: { type: string, const: CONFLICT }
+            message: { type: string }
+            retryable: { type: boolean, const: true }
+            requestId: { type: string }
+        current: { $ref: '#/components/schemas/NotebookSnapshot' }
     GoogleChallenge:
       type: object
       required: [challengeId, nonce, expiresIn]

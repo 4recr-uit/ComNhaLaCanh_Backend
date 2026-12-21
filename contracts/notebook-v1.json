@@ -1,0 +1,39 @@
+{
+  "cases": [
+    {
+      "operation": "empty", "path": "/v1/me/favorites", "method": "GET", "status": 200,
+      "responseSchema": "NotebookSnapshot", "response": {"revision": 0, "savedIds": []}
+    },
+    {
+      "operation": "save", "path": "/v1/me/favorites", "method": "POST", "status": 200,
+      "requestSchema": "NotebookMutation",
+      "request": {"operationId": "00000000-0000-4000-8000-000000000001", "recipeId": "thit-kho-trung", "saved": true, "baseRevision": 0},
+      "responseSchema": "NotebookSnapshot", "response": {"revision": 1, "savedIds": ["thit-kho-trung"]}
+    },
+    {
+      "operation": "retry_save", "path": "/v1/me/favorites", "method": "POST", "status": 200,
+      "requestSchema": "NotebookMutation",
+      "request": {"operationId": "00000000-0000-4000-8000-000000000001", "recipeId": "thit-kho-trung", "saved": true, "baseRevision": 0},
+      "responseSchema": "NotebookSnapshot", "response": {"revision": 1, "savedIds": ["thit-kho-trung"]}
+    },
+    {
+      "operation": "stale_remove", "path": "/v1/me/favorites", "method": "POST", "status": 409,
+      "requestSchema": "NotebookMutation",
+      "request": {"operationId": "00000000-0000-4000-8000-000000000002", "recipeId": "thit-kho-trung", "saved": false, "baseRevision": 0},
+      "responseSchema": "NotebookConflict",
+      "response": {"error": {"code": "CONFLICT", "message": "Sổ tay đã thay đổi trên thiết bị khác.", "retryable": true}, "current": {"revision": 1, "savedIds": ["thit-kho-trung"]}}
+    },
+    {
+      "operation": "remove", "path": "/v1/me/favorites", "method": "POST", "status": 200,
+      "requestSchema": "NotebookMutation",
+      "request": {"operationId": "00000000-0000-4000-8000-000000000003", "recipeId": "thit-kho-trung", "saved": false, "baseRevision": 1},
+      "responseSchema": "NotebookSnapshot", "response": {"revision": 2, "savedIds": []}
+    },
+    {
+      "operation": "late_retry_cannot_resurrect", "path": "/v1/me/favorites", "method": "POST", "status": 200,
+      "requestSchema": "NotebookMutation",
+      "request": {"operationId": "00000000-0000-4000-8000-000000000001", "recipeId": "thit-kho-trung", "saved": true, "baseRevision": 0},
+      "responseSchema": "NotebookSnapshot", "response": {"revision": 2, "savedIds": []}
+    }
+  ]
+}

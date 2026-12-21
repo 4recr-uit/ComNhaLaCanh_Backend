@@ -1,5 +1,22 @@
 # Cơm Nhà Lá Cành · Backend Go
 
+## Đồng bộ Sổ tay theo tài khoản
+
+Đã triển khai `GET /v1/me/favorites` và `POST /v1/me/favorites`, cần Bearer session hợp lệ,
+PostgreSQL và migration **`000006_notebook_sync`**. Chạy migration trước khi nâng cấp API.
+Chế độ MemoryStore vẫn phục vụ API nấu ăn; đồng bộ trả 503 khi không có kho dữ liệu tài khoản.
+
+- GET trả snapshot đầy đủ `{revision, savedIds}`; danh sách của tài khoản mới rỗng.
+- POST nhận `{operationId, recipeId, saved, baseRevision}`. `saved=false` là bỏ lưu.
+- Revision cũ trả 409 kèm `current`. Mỗi thao tác chỉ thay đổi một món, không ghi đè toàn bộ Sổ tay.
+- Gửi lại đúng mã/body trả snapshot hiện tại mà không áp dụng lần nữa, kể cả món đã bị bỏ lưu trên thiết bị khác.
+- Mọi truy vấn lấy user từ session; response dùng `no-store`. Giữ ID không còn trong catalog và giới hạn 5000 món đang lưu.
+- Các receipt được giữ suốt vòng đời tài khoản. Khi sao lưu/khôi phục DB, giữ cùng các bảng `notebook_sync_state`, `notebook_favorites`, `notebook_operations`; không xóa receipt độc lập.
+
+Hợp đồng chi tiết ở [OpenAPI](openapi.yaml) và [contracts](contracts/README.md).
+Android giữ outbox riêng cho từng tài khoản, đồng bộ khi app ở foreground và giữ dữ liệu khách riêng.
+Tủ lạnh, khẩu vị và nhập dữ liệu khách chưa thuộc bản đồng bộ này. Thay đổi hiện mới được kiểm thử local/Docker, chưa deploy production.
+
 ## Xác thực email/password và Google
 
 Backend hỗ trợ đăng ký/đăng nhập email và đăng nhập Google. Đăng ký email tạo tài khoản

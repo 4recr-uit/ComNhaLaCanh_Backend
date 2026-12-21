@@ -86,8 +86,26 @@ try {
     if ($registered.user.emailVerified) { throw "Email E2E account unexpectedly reports verified email" }
     $profile = Invoke-RestMethod -Method Get -Uri "http://127.0.0.1:$TestPort/v1/me" -Headers @{ Authorization = "Bearer $($registered.accessToken)" } -TimeoutSec 10
     if ($profile.email -ne $authEmail -or $profile.emailVerified) { throw "Registered account profile does not match" }
+    $notebookHeaders = @{ Authorization = "Bearer $($registered.accessToken)" }
+    $notebookUrl = "http://127.0.0.1:$TestPort/v1/me/favorites"
+    $emptyNotebook = Invoke-RestMethod -Uri $notebookUrl -Headers $notebookHeaders -TimeoutSec 10
+    if ($emptyNotebook.revision -ne 0 -or @($emptyNotebook.savedIds).Count -ne 0) { throw "New notebook is not empty" }
+    $saveBody = @{ operationId = [guid]::NewGuid().ToString(); recipeId = 'thit-kho-trung'; saved = $true; baseRevision = 0 } | ConvertTo-Json -Compress
+    $savedNotebook = Invoke-RestMethod -Method Post -Uri $notebookUrl -Headers $notebookHeaders -ContentType 'application/json' -Body $saveBody -TimeoutSec 10
+    if ($savedNotebook.revision -ne 1 -or $savedNotebook.savedIds -notcontains 'thit-kho-trung') { throw "Notebook save failed" }
+    $duplicateNotebook = Invoke-RestMethod -Method Post -Uri $notebookUrl -Headers $notebookHeaders -ContentType 'application/json' -Body $saveBody -TimeoutSec 10
+    if ($duplicateNotebook.revision -ne 1) { throw "Duplicate notebook save advanced revision" }
     $loginBody = @{ email = $authEmail; password = $authPassword } | ConvertTo-Json -Compress
     $loggedIn = Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:$TestPort/v1/auth/login" -ContentType "application/json" -Body $loginBody -TimeoutSec 10
+    $secondDeviceHeaders = @{ Authorization = "Bearer $($loggedIn.accessToken)" }
+    $secondDeviceNotebook = Invoke-RestMethod -Uri $notebookUrl -Headers $secondDeviceHeaders -TimeoutSec 10
+    if ($secondDeviceNotebook.savedIds -notcontains 'thit-kho-trung') { throw "Second session cannot read notebook" }
+    $removeBody = @{ operationId = [guid]::NewGuid().ToString(); recipeId = 'thit-kho-trung'; saved = $false; baseRevision = 1 } | ConvertTo-Json -Compress
+    $removedNotebook = Invoke-RestMethod -Method Post -Uri $notebookUrl -Headers $secondDeviceHeaders -ContentType 'application/json' -Body $removeBody -TimeoutSec 10
+    if ($removedNotebook.revision -ne 2 -or @($removedNotebook.savedIds).Count -ne 0) { throw "Notebook removal failed" }
+    $lateDuplicate = Invoke-RestMethod -Method Post -Uri $notebookUrl -Headers $notebookHeaders -ContentType 'application/json' -Body $saveBody -TimeoutSec 10
+    if ($lateDuplicate.revision -ne 2 -or @($lateDuplicate.savedIds).Count -ne 0) { throw "Late retry resurrected deleted favorite" }
+    Write-Host 'PASS notebook cross-session save/remove and durable replay receipts'
     $refreshBody = @{ refreshToken = $loggedIn.refreshToken } | ConvertTo-Json -Compress
     $rotated = Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:$TestPort/v1/auth/refresh" -ContentType "application/json" -Body $refreshBody -TimeoutSec 10
     $logoutBody = @{ refreshToken = $rotated.refreshToken } | ConvertTo-Json -Compress

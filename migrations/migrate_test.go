@@ -10,7 +10,7 @@ import (
 
 func TestEmbeddedMigrationValidation(t *testing.T) {
 	list, err := Embedded()
-	if err != nil || len(list) != 5 {
+	if err != nil || len(list) != 6 {
 		t.Fatalf("embedded scripts: %v, count %d", err, len(list))
 	}
 	if err := validate(list); err != nil {

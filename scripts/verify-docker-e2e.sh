@@ -101,6 +101,27 @@ me_response="$(curl -fsS -H "Authorization: Bearer $(printf '%s' "$register_resp
 printf '%s' "$me_response" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["emailVerified"] is False'
 login_body="$(printf '{"email":"%s","password":"%s"}' "$auth_email" "$auth_password")"
 login_response="$(curl -fsS -X POST -H 'Content-Type: application/json' --data-binary "$login_body" "http://127.0.0.1:${TEST_PORT}/v1/auth/login")"
+REGISTER_RESPONSE="$register_response" LOGIN_RESPONSE="$login_response" NOTEBOOK_BASE_URL="http://127.0.0.1:${TEST_PORT}" python3 - <<'PY'
+import json, os, urllib.request, uuid
+base = os.environ['NOTEBOOK_BASE_URL'] + '/v1/me/favorites'
+first = json.loads(os.environ['REGISTER_RESPONSE'])['accessToken']
+second = json.loads(os.environ['LOGIN_RESPONSE'])['accessToken']
+def call(token, body=None):
+    data = None if body is None else json.dumps(body).encode()
+    req = urllib.request.Request(base, data=data, headers={'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json'})
+    with urllib.request.urlopen(req, timeout=10) as response:
+        assert response.headers['Cache-Control'] == 'no-store'
+        return json.load(response)
+assert call(first) == {'revision': 0, 'savedIds': []}
+save = {'operationId': str(uuid.uuid4()), 'recipeId': 'thit-kho-trung', 'saved': True, 'baseRevision': 0}
+assert call(first, save) == {'revision': 1, 'savedIds': ['thit-kho-trung']}
+assert call(second) == {'revision': 1, 'savedIds': ['thit-kho-trung']}
+assert call(first, save)['revision'] == 1
+remove = {'operationId': str(uuid.uuid4()), 'recipeId': 'thit-kho-trung', 'saved': False, 'baseRevision': 1}
+assert call(second, remove) == {'revision': 2, 'savedIds': []}
+assert call(first, save) == {'revision': 2, 'savedIds': []}
+print('PASS notebook cross-session save/remove and durable replay receipts')
+PY
 refresh_token="$(printf '%s' "$login_response" | python3 -c 'import json,sys; print(json.load(sys.stdin)["refreshToken"])')"
 refresh_body="$(printf '{"refreshToken":"%s"}' "$refresh_token")"
 refresh_response="$(curl -fsS -X POST -H 'Content-Type: application/json' --data-binary "$refresh_body" "http://127.0.0.1:${TEST_PORT}/v1/auth/refresh")"
