@@ -20,6 +20,7 @@ import (
 	"comnhalacanh-backend/internal/database"
 	"comnhalacanh-backend/internal/httpapi"
 	"comnhalacanh-backend/internal/mail"
+	"comnhalacanh-backend/internal/notebook"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -99,7 +100,9 @@ func main() {
 
 	var authService httpapi.AuthService
 	var recoveryService httpapi.RecoveryService
+	var notebookStore notebook.Store
 	if pool != nil {
+		notebookStore = notebook.NewPostgresStore(pool)
 		var verifier auth.GoogleVerifier
 		if clientID := strings.TrimSpace(os.Getenv("GOOGLE_WEB_CLIENT_ID")); clientID != "" {
 			verifier, err = auth.NewGoogleTokenVerifier(ctx, clientID)
@@ -131,6 +134,7 @@ func main() {
 	handler := httpapi.NewHandler(httpapi.ServerConfig{
 		Auth:       authService,
 		Recovery:   recoveryService,
+		Notebook:   notebookStore,
 		Store:      store,
 		ChatClient: chatClient,
 		RatePerMin: ratePerMin,

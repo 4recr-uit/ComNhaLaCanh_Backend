@@ -24,6 +24,7 @@ check_get "/readyz" '"status":"ready"'
 check_get "/v1/ingredients?q=dau%20phu" 'dau-hu-chien'
 check_get "/v1/recipes" 'thit-kho-trung'
 check_get "/v1/recipes/thit-kho-trung?servings=2" '"selectedServings":2'
+check_get "/v1/recipes/thit-kho-trung?servings=2" '"offlineScaling":{"version":1,"baseServings":4'
 
 rec_payload='{"servings":4,"pantry":[{"ingredientId":"thit-ba-chi","quantity":300,"unit":"g"}]}'
 rec_body="$(curl -fsS --max-time 10 -X POST -H "Content-Type: application/json" -d "${rec_payload}" "${BASE_URL}/v1/recommendations")"

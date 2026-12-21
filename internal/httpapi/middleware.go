@@ -68,7 +68,7 @@ func withRecover(logger *slog.Logger, next http.Handler) http.Handler {
 func withSecurityAndCORS(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
-		if strings.HasPrefix(r.URL.Path, "/v1/auth/") || r.URL.Path == "/v1/me" {
+		if strings.HasPrefix(r.URL.Path, "/v1/auth/") || r.URL.Path == "/v1/me" || strings.HasPrefix(r.URL.Path, "/v1/me/") {
 			w.Header().Set("Cache-Control", "no-store")
 			w.Header().Set("Pragma", "no-cache")
 		}

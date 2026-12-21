@@ -1,5 +1,36 @@
 # Cơm Nhà Lá Cành · Backend Go
 
+## Dữ liệu cho Sổ tay offline
+
+`GET /v1/recipes/{id}` bổ sung trường tùy chọn **`offlineScaling`** cho khách và tài khoản,
+gồm `version=1`, `baseServings`, map định lượng gốc theo **ID dòng nguyên liệu** và macro
+một phần chưa làm tròn. Android tải công thức/ảnh riêng, rồi đổi khẩu phần từ basis này
+để giữ cùng kết quả với API. Lượng chưa biết vẫn không có trong map; dinh dưỡng chưa đủ
+dữ liệu không có macro để suy diễn thành số 0. Các client cũ có thể bỏ qua trường mới.
+
+Phép tính dinh dưỡng cộng một basis ổn định trước khi nhân số phần và làm tròn đầu ra,
+tránh sai khác do thứ tự tính ở các mức khẩu phần. Fixture dùng chung
+[`offline-recipes-v1.json`](contracts/offline-recipes-v1.json) đối chiếu 70 trường hợp Go/Android.
+Không có migration mới; schema mới nhất vẫn là 000006. Android vẫn dùng được với server cũ,
+nhưng điều chỉnh từ số đã làm tròn sẽ có cảnh báo. Đợt offline hiện chưa commit hoặc deploy.
+
+## Đồng bộ Sổ tay theo tài khoản
+
+Đã triển khai `GET /v1/me/favorites` và `POST /v1/me/favorites`, cần Bearer session hợp lệ,
+PostgreSQL và migration **`000006_notebook_sync`**. Chạy migration trước khi nâng cấp API.
+Chế độ MemoryStore vẫn phục vụ API nấu ăn; đồng bộ trả 503 khi không có kho dữ liệu tài khoản.
+
+- GET trả snapshot đầy đủ `{revision, savedIds}`; danh sách của tài khoản mới rỗng.
+- POST nhận `{operationId, recipeId, saved, baseRevision}`. `saved=false` là bỏ lưu.
+- Revision cũ trả 409 kèm `current`. Mỗi thao tác chỉ thay đổi một món, không ghi đè toàn bộ Sổ tay.
+- Gửi lại đúng mã/body trả snapshot hiện tại mà không áp dụng lần nữa, kể cả món đã bị bỏ lưu trên thiết bị khác.
+- Mọi truy vấn lấy user từ session; response dùng `no-store`. Giữ ID không còn trong catalog và giới hạn 5000 món đang lưu.
+- Các receipt được giữ suốt vòng đời tài khoản. Khi sao lưu/khôi phục DB, giữ cùng các bảng `notebook_sync_state`, `notebook_favorites`, `notebook_operations`; không xóa receipt độc lập.
+
+Hợp đồng chi tiết ở [OpenAPI](openapi.yaml) và [contracts](contracts/README.md).
+Android giữ outbox riêng cho từng tài khoản, đồng bộ khi app ở foreground và giữ dữ liệu khách riêng.
+Tủ lạnh, khẩu vị và nhập dữ liệu khách chưa thuộc bản đồng bộ này. Thay đổi hiện mới được kiểm thử local/Docker, chưa deploy production.
+
 ## Xác thực email/password và Google
 
 Backend hỗ trợ đăng ký/đăng nhập email và đăng nhập Google. Đăng ký email tạo tài khoản

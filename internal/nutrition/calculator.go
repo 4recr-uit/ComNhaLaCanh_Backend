@@ -33,6 +33,8 @@ type SourceAttribution struct {
 
 // Estimate represents the calculated nutrition for a recipe at a chosen serving count.
 type Estimate struct {
+	// Internal unrounded basis for recipe downloads; not part of chat/recommendation JSON.
+	PerServingBasis   *MacroMetrics       `json:"-"`
 	Status            string              `json:"status"`
 	Servings          int                 `json:"servings"`
 	PerServing        *MacroMetrics       `json:"perServing,omitempty"`
@@ -45,12 +47,14 @@ type Estimate struct {
 
 // Calculate computes estimated kcal and macros for rec scaled to servings.
 // It uses recipe required quantities (including ingredients the user still needs to buy),
-// accumulates exact unrounded totals across all convertible edible grams, and rounds only on output.
+// accumulates an unrounded per-serving basis across convertible edible grams, and rounds only on output.
 func Calculate(rec catalog.Recipe, ingMap map[string]catalog.Ingredient, servings int) Estimate {
 	if servings <= 0 {
 		servings = rec.DefaultServings
 	}
-	scale := float64(servings) / float64(rec.DefaultServings)
+	// Accumulate a single, serving-independent basis. Multiplying after summing
+	// keeps online results identical to offline scaling, even at rounding edges.
+	scale := 1.0 / float64(rec.DefaultServings)
 
 	var (
 		totalKcal    float64
@@ -134,16 +138,16 @@ func Calculate(rec catalog.Recipe, ingMap map[string]catalog.Ingredient, serving
 	}
 
 	total := &MacroMetrics{
+		Kcal:     round1(totalKcal * float64(servings)),
+		ProteinG: round1(totalProtein * float64(servings)),
+		CarbsG:   round1(totalCarbs * float64(servings)),
+		FatG:     round1(totalFat * float64(servings)),
+	}
+	perServing := &MacroMetrics{
 		Kcal:     round1(totalKcal),
 		ProteinG: round1(totalProtein),
 		CarbsG:   round1(totalCarbs),
 		FatG:     round1(totalFat),
-	}
-	perServing := &MacroMetrics{
-		Kcal:     round1(totalKcal / float64(servings)),
-		ProteinG: round1(totalProtein / float64(servings)),
-		CarbsG:   round1(totalCarbs / float64(servings)),
-		FatG:     round1(totalFat / float64(servings)),
 	}
 
 	status := StatusComplete
@@ -154,6 +158,7 @@ func Calculate(rec catalog.Recipe, ingMap map[string]catalog.Ingredient, serving
 	}
 
 	return Estimate{
+		PerServingBasis:   &MacroMetrics{Kcal: totalKcal, ProteinG: totalProtein, CarbsG: totalCarbs, FatG: totalFat},
 		Status:            status,
 		Servings:          servings,
 		PerServing:        perServing,

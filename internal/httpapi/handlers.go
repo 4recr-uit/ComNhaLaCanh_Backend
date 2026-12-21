@@ -167,22 +167,32 @@ type scaledIngredientDTO struct {
 }
 
 type recipeDetailDTO struct {
-	ID               string                `json:"id"`
-	Title            string                `json:"title"`
-	Summary          string                `json:"summary"`
-	Category         string                `json:"category"`
-	Difficulty       string                `json:"difficulty"`
-	SpiceLevel       string                `json:"spiceLevel"`
-	TotalMinutes     *int                  `json:"totalMinutes,omitempty"`
-	DefaultServings  int                   `json:"defaultServings"`
-	SelectedServings int                   `json:"selectedServings"`
-	ImageURL         *string               `json:"imageUrl,omitempty"`
-	Source           string                `json:"source"`
-	Tags             []string              `json:"tags"`
-	Ingredients      []scaledIngredientDTO `json:"ingredients"`
-	Steps            []catalog.CookingStep `json:"steps"`
-	Tips             []string              `json:"tips"`
-	Nutrition        nutrition.Estimate    `json:"nutrition"`
+	OfflineScaling   recipeOfflineScalingDTO `json:"offlineScaling"`
+	ID               string                  `json:"id"`
+	Title            string                  `json:"title"`
+	Summary          string                  `json:"summary"`
+	Category         string                  `json:"category"`
+	Difficulty       string                  `json:"difficulty"`
+	SpiceLevel       string                  `json:"spiceLevel"`
+	TotalMinutes     *int                    `json:"totalMinutes,omitempty"`
+	DefaultServings  int                     `json:"defaultServings"`
+	SelectedServings int                     `json:"selectedServings"`
+	ImageURL         *string                 `json:"imageUrl,omitempty"`
+	Source           string                  `json:"source"`
+	Tags             []string                `json:"tags"`
+	Ingredients      []scaledIngredientDTO   `json:"ingredients"`
+	Steps            []catalog.CookingStep   `json:"steps"`
+	Tips             []string                `json:"tips"`
+	Nutrition        nutrition.Estimate      `json:"nutrition"`
+}
+
+// Additive metadata lets offline clients scale from original values, never from
+// already rounded display quantities or nutrition at another serving count.
+type recipeOfflineScalingDTO struct {
+	Version              int                     `json:"version"`
+	BaseServings         int                     `json:"baseServings"`
+	IngredientQuantities map[string]float64      `json:"ingredientQuantities"`
+	NutritionPerServing  *nutrition.MacroMetrics `json:"nutritionPerServing,omitempty"`
 }
 
 func (h *Handlers) GetRecipe(w http.ResponseWriter, r *http.Request) {
@@ -245,8 +255,16 @@ func (h *Handlers) GetRecipe(w http.ResponseWriter, r *http.Request) {
 	}
 
 	est := nutrition.Calculate(rec, ingMap, servings)
+	baseNutrition := est
+	quantities := make(map[string]float64)
+	for _, line := range rec.Ingredients {
+		if line.Quantity != nil {
+			quantities[line.ID] = *line.Quantity
+		}
+	}
 
 	writeJSON(w, http.StatusOK, recipeDetailDTO{
+		OfflineScaling:   recipeOfflineScalingDTO{Version: 1, BaseServings: rec.DefaultServings, IngredientQuantities: quantities, NutritionPerServing: baseNutrition.PerServingBasis},
 		ID:               rec.ID,
 		Title:            rec.Title,
 		Summary:          rec.Summary,
