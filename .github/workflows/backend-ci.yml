@@ -83,7 +83,7 @@ jobs:
       - name: Install API contract dependencies
         run: python -m pip install -r scripts/requirements-contract.txt
 
-      - name: Validate auth and notebook API contracts
+      - name: Validate API contracts and offline fixtures
         run: python scripts/validate_auth_contract.py
 
       - name: Run Go tests

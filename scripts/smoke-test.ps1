@@ -43,6 +43,12 @@ if ($detail.selectedServings -ne 2 -or $null -eq $porkLine -or $porkLine.quantit
     throw "FAIL GET /v1/recipes/thit-kho-trung?servings=2: unexpected scaling"
 }
 Write-Host "PASS GET /v1/recipes/thit-kho-trung?servings=2"
+if ($detail.offlineScaling.version -ne 1 -or $detail.offlineScaling.baseServings -ne 4 -or
+    $detail.offlineScaling.ingredientQuantities.PSObject.Properties[$porkLine.id].Value -ne 500 -or
+    $null -eq $detail.offlineScaling.nutritionPerServing) {
+    throw "FAIL recipe offline scaling basis is missing or rounded"
+}
+Write-Host "PASS recipe offline scaling basis"
 
 # 6. POST /v1/recommendations (4 servings, 300 g thit-ba-chi -> missing 200 g)
 $recPayload = @{

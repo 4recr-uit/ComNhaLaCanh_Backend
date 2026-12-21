@@ -40,6 +40,15 @@ def main():
     auth_count = len(fixture["cases"])
     notebook = json.loads((root / "contracts/notebook-v1.json").read_text(encoding="utf-8"))
     fixture["cases"].extend(notebook["cases"])
+    offline = json.loads((root / "contracts/offline-recipes-v1.json").read_text(encoding="utf-8"))
+    offline_schema = {"$ref": "#/components/schemas/RecipeDetail", "components": spec["components"]}
+    offline_validator = Draft202012Validator(offline_schema, format_checker=FormatChecker())
+    offline_count = 0
+    for recipe in offline["recipes"]:
+        offline_validator.validate(recipe["base"])
+        for case in recipe["cases"]:
+            offline_validator.validate({**recipe["base"], "selectedServings": case["servings"], "ingredients": case["ingredients"], "nutrition": case["nutrition"]})
+            offline_count += 1
     for case in fixture["cases"]:
         operation = spec["paths"][case["path"]][case["method"].lower()]
         assert str(case["status"]) in operation["responses"], case["operation"]
@@ -57,11 +66,11 @@ def main():
                 response = spec["components"]["responses"][response["$ref"].rsplit("/", 1)[1]]
             assert response["content"]["application/json"]["schema"]["$ref"] == f"#/components/schemas/{case['responseSchema']}"
     if args.android:
-        for name in ("auth-v1.json", "auth-policy.json", "notebook-v1.json"):
+        for name in ("auth-v1.json", "auth-policy.json", "notebook-v1.json", "offline-recipes-v1.json"):
             source = json.loads((root / "contracts" / name).read_text(encoding="utf-8"))
             target = json.loads((args.android / "app/src/test/resources/contracts" / name).read_text(encoding="utf-8"))
             assert source == target, f"Android fixture drift: {name}"
-    print(f"OpenAPI valid; {auth_count} auth and {len(notebook['cases'])} notebook examples valid; Android fixture check: {bool(args.android)}")
+    print(f"OpenAPI valid; {auth_count} auth, {len(notebook['cases'])} notebook and {offline_count} offline cases valid; Android fixture check: {bool(args.android)}")
 
 
 if __name__ == "__main__":
