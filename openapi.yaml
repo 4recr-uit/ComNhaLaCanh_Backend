@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Cơm Nhà Lá Cành API
-  version: 1.4.0
+  version: 1.5.0
   description: |
     Backend Go cho ứng dụng Cơm Nhà Lá Cành (gợi ý món từ tủ lạnh, định lượng theo khẩu phần,
     ước tính dinh dưỡng và trợ lý Bếp AI kiểm chứng bởi Go).
@@ -900,10 +900,27 @@ components:
               version: { type: string }
         message: { type: string }
 
+    OfflineScalingBasis:
+      type: object
+      required: [version, baseServings, ingredientQuantities]
+      description: >-
+        Dữ liệu gốc chưa làm tròn để đổi khẩu phần offline. quantity = round2(rawQuantity * targetServings / baseServings).
+        Dinh dưỡng cả món = round1(nutritionPerServing * targetServings), mỗi phần = round1(nutritionPerServing).
+        Làm tròn nửa lên với giá trị không âm. Giữ nguyên nguyên liệu chưa rõ lượng và trạng thái dinh dưỡng.
+        Không có nutritionPerServing khi insufficient_data. Trường bổ sung, client cũ có thể bỏ qua.
+      properties:
+        version: { type: integer, const: 1 }
+        baseServings: { type: integer, minimum: 1, maximum: 50 }
+        ingredientQuantities:
+          type: object
+          description: Map ID dòng nguyên liệu sang lượng gốc; dòng chưa rõ lượng không có trong map
+          additionalProperties: { type: number, minimum: 0 }
+        nutritionPerServing: { $ref: '#/components/schemas/MacroMetrics' }
     RecipeDetail:
       type: object
       required: [id, title, defaultServings, selectedServings, ingredients, steps, nutrition]
       properties:
+        offlineScaling: { $ref: '#/components/schemas/OfflineScalingBasis' }
         id: { type: string }
         title: { type: string }
         summary: { type: string }
