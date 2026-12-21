@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 
 	"comnhalacanh-backend/internal/textnorm"
 
@@ -15,7 +16,9 @@ import (
 
 // PostgresStore implements Store backed by PostgreSQL via pgx/v5.
 type PostgresStore struct {
-	pool *pgxpool.Pool
+	pool    *pgxpool.Pool
+	cacheMu sync.Mutex
+	cached  *matchSnapshot
 }
 
 // NewPostgresStore wraps an existing pgxpool.Pool.
@@ -233,6 +236,9 @@ func (s *PostgresStore) UpsertDataset(ctx context.Context, ds Dataset) error {
 	if err := tx.Commit(ctx); err != nil {
 		return fmt.Errorf("commit tx: %w", err)
 	}
+	s.cacheMu.Lock()
+	s.cached = nil
+	s.cacheMu.Unlock()
 	return nil
 }
 
@@ -542,17 +548,10 @@ func (s *PostgresStore) ListRecipes(ctx context.Context, filter RecipeFilter) (R
 		offset = parsedOffset
 	}
 
-	rows, err := s.pool.Query(ctx, `
-		SELECT id, title, search_text, summary, category, difficulty, spice_level,
-		       total_minutes, default_servings, editorial_order, image_url, source, tags
-		FROM recipes
-		ORDER BY editorial_order ASC, id ASC
-	`)
+	snap, err := s.snapshot(ctx)
 	if err != nil {
 		return RecipePage{}, err
 	}
-	defer rows.Close()
-
 	terms := textnorm.Tokenize(filter.Query)
 	var idSet map[string]struct{}
 	if len(filter.IDs) > 0 {
@@ -563,28 +562,8 @@ func (s *PostgresStore) ListRecipes(ctx context.Context, filter RecipeFilter) (R
 	}
 
 	var matched []Recipe
-	for rows.Next() {
-		var rec Recipe
-		var searchText string
-		var summary, diff, source *string
-		var tagsJSON []byte
-		if err := rows.Scan(
-			&rec.ID, &rec.Title, &searchText, &summary, &rec.Category, &diff, &rec.SpiceLevel,
-			&rec.TotalMinutes, &rec.DefaultServings, &rec.EditorialOrder, &rec.ImageURL, &source, &tagsJSON,
-		); err != nil {
-			return RecipePage{}, err
-		}
-		if summary != nil {
-			rec.Summary = *summary
-		}
-		if diff != nil {
-			rec.Difficulty = *diff
-		}
-		if source != nil {
-			rec.Source = *source
-		}
-		_ = json.Unmarshal(tagsJSON, &rec.Tags)
-
+	for _, rec := range snap.recipes {
+		searchText := snap.search[rec.ID]
 		if idSet != nil {
 			if _, ok := idSet[rec.ID]; !ok {
 				continue
@@ -601,10 +580,6 @@ func (s *PostgresStore) ListRecipes(ctx context.Context, filter RecipeFilter) (R
 		}
 		matched = append(matched, rec)
 	}
-	if err := rows.Err(); err != nil {
-		return RecipePage{}, err
-	}
-
 	sortRecipes(matched, sortMode)
 
 	total := len(matched)

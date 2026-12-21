@@ -40,6 +40,7 @@ func NewHandler(cfg ServerConfig) http.Handler {
 	}
 	chatSvc := chat.NewService(cfg.Store, engine, chatClient)
 	h := NewHandlers(cfg.Store, engine, chatSvc)
+	h.logger = logger
 	if cfg.ReadyCheck != nil {
 		h.readyCheck = cfg.ReadyCheck
 	} else if rc, ok := cfg.Store.(ReadinessChecker); ok {
