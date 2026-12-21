@@ -43,8 +43,15 @@
 
 ## Kiểm chứng ngày 21/12/2026
 
+**Bổ sung Sổ tay offline (chưa commit/deploy):**
+
+- [x] **BE-OFF-01 · Metadata.** Recipe detail thêm `offlineScaling` tùy chọn: version 1, số phần gốc, lượng gốc theo ID dòng và dinh dưỡng chưa làm tròn. Không thêm migration hoặc đổi API bookmark; schema vẫn 000006.
+- [x] **BE-OFF-02 · Đồng nhất kết quả.** Tính dinh dưỡng từ cùng một basis cho các khẩu phần, làm tròn ở đầu ra; giữ trạng thái partial/insufficient, lượng chưa biết và nguồn dữ liệu. Có fixture 10 công thức × 7 khẩu phần, gồm ca lượng lẻ, được Go/Android kiểm chứng.
+- [x] **BE-OFF-03 · Kiểm tra.** Go race test với PostgreSQL, vet/build, Docker E2E/smoke và OpenAPI/fixture đã qua. Smoke test kiểm tra metadata có lượng gốc, không chỉ lượng đã scale cho request hiện tại.
+- [ ] **BE-OFF-04 · Phát hành.** Triển khai API mới trước để Android tải basis chính xác; client cũ bỏ qua trường bổ sung, Android mới hỗ trợ server cũ với cảnh báo làm tròn. Chưa thực hiện production trong lượt này.
+
 - `go test -race -count=1 ./...`, `go vet ./...`, `go build ./cmd/...` qua. `TEST_DATABASE_URL` trỏ đến PostgreSQL 16 Docker biệt lập; test tích hợp DB không bị bỏ qua và lượt race test không dùng cache.
-- `.venv-contract/Scripts/python.exe scripts/validate_auth_contract.py --android ../ComNhaLaCanh`: OpenAPI hợp lệ, **9 auth + 6 notebook examples** hợp lệ, fixture Android/backend khớp.
+- `.venv-contract/Scripts/python.exe scripts/validate_auth_contract.py --android ../ComNhaLaCanh`: OpenAPI hợp lệ, **9 auth + 6 notebook + 70 offline cases** hợp lệ, fixture Android/backend khớp.
 - `scripts/verify-docker-e2e.ps1` qua: image Linux mới, migrations 1–6/idempotency, import, API nấu ăn/chat, auth và Sổ tay qua hai session/gửi lại sau xóa. Đã thêm ca Sổ tay vào script Linux và kiểm tra cú pháp shell.
-- Android có **116/116 unit test** và **64/64 instrumentation** qua, không lỗi/bỏ qua, gồm HTTP/PostgreSQL thật qua `adb reverse`. Chi tiết ở [PROGRESS.md](https://github.com/4recr-uit/ComNhaLaCanh/blob/main/PROGRESS.md).
+- Android đợt offline có **142/142 unit test** và **68/68 instrumentation qua**, không lỗi/bỏ qua, lint 0 lỗi/30 cảnh báo, build debug/release thành công. Gồm 4 ca offline mới và backend/PostgreSQL thật; chi tiết ở [PROGRESS.md](https://github.com/4recr-uit/ComNhaLaCanh/blob/main/PROGRESS.md).
 - Migration mới nhất trong mã nguồn là **000006**. Trạng thái deploy migration 000004/sign-in production ở đầu tài liệu là ghi nhận đợt trước, không xác nhận migration 000005–000006 đã chạy trên production.

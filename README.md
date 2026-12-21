@@ -1,5 +1,19 @@
 # Cơm Nhà Lá Cành · Backend Go
 
+## Dữ liệu cho Sổ tay offline
+
+`GET /v1/recipes/{id}` bổ sung trường tùy chọn **`offlineScaling`** cho khách và tài khoản,
+gồm `version=1`, `baseServings`, map định lượng gốc theo **ID dòng nguyên liệu** và macro
+một phần chưa làm tròn. Android tải công thức/ảnh riêng, rồi đổi khẩu phần từ basis này
+để giữ cùng kết quả với API. Lượng chưa biết vẫn không có trong map; dinh dưỡng chưa đủ
+dữ liệu không có macro để suy diễn thành số 0. Các client cũ có thể bỏ qua trường mới.
+
+Phép tính dinh dưỡng cộng một basis ổn định trước khi nhân số phần và làm tròn đầu ra,
+tránh sai khác do thứ tự tính ở các mức khẩu phần. Fixture dùng chung
+[`offline-recipes-v1.json`](contracts/offline-recipes-v1.json) đối chiếu 70 trường hợp Go/Android.
+Không có migration mới; schema mới nhất vẫn là 000006. Android vẫn dùng được với server cũ,
+nhưng điều chỉnh từ số đã làm tròn sẽ có cảnh báo. Đợt offline hiện chưa commit hoặc deploy.
+
 ## Đồng bộ Sổ tay theo tài khoản
 
 Đã triển khai `GET /v1/me/favorites` và `POST /v1/me/favorites`, cần Bearer session hợp lệ,

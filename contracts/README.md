@@ -5,6 +5,9 @@ examples consumed by Go model tests and Android MockWebServer tests. `auth-polic
 checks Unicode code point limits and email normalization in both implementations.
 `notebook-v1.json` contains six sequential favorites cases replayed against the real
 Go HTTP/PostgreSQL implementation and parsed by Android's HTTP tests.
+`offline-recipes-v1.json` compares ten complete recipes (including fractional quantities)
+at seven serving counts against Go handler output; Android verifies every ingredient,
+formatted quantity and nutrition/status field using the same fixture.
 
 The canonical files live here. Android keeps identical copies in
 `app/src/test/resources/contracts/` so each repository can build independently.
@@ -53,3 +56,26 @@ All notebook responses use `Cache-Control: no-store`. Identity comes from the se
 never from client user IDs. Guest data stays separate and is not automatically imported.
 Android's existing account-local favorites enter the outbox on first initialization;
 the outbox becomes their durable source of truth, with `kitchen_v2` as a UI projection.
+
+## Recipe offline scaling (additive metadata, no new migration)
+
+Recipe details include optional `offlineScaling` version 1. `ingredientQuantities` maps
+recipe **line IDs**, not ingredient catalog IDs, to their original unrounded quantities
+for `baseServings`. Missing quantities remain absent and must not become zero.
+For N servings, quantity is `round2(original * (N / baseServings))`, retaining the unit,
+unknown quantity/note and role. Nutrition is accumulated once as an unrounded per-serving
+basis: total is `round1(basis * N)`, per serving is `round1(basis)`. Both platforms use
+half-up rounding for nonnegative food quantities. Preserve nutrition status, missing-item
+labels, sources and assumptions. Insufficient nutrition has no invented numeric basis.
+
+Android keeps the original snapshot instead of repeatedly scaling rounded outputs.
+Old payloads without the basis remain usable, with an explicit rounding warning when
+changing servings. Their exact requested cached variant is never substituted silently
+with a different serving count. Downloaded images are stored on the device; local file
+URIs are never written back into the server's recipe catalog or bookmark contract.
+
+To deliberately regenerate after a reviewed API/calculation change, run Go's
+`TestOfflineScalingSharedFixture` with `UPDATE_OFFLINE_FIXTURE=1`, copy the result to
+Android's test resources, then run the normal validator and Android tests. Normal Go
+tests compare the fixture without changing it. This data is a test resource, not an
+Android application asset.
