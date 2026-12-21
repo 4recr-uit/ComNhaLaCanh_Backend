@@ -102,7 +102,7 @@ func (s *PostgresStore) RegisterEmail(ctx context.Context, input EmailUser) (Log
 	return response, nil
 }
 
-func (s *PostgresStore) LoginEmail(ctx context.Context, userID string) (LoginResponse, error) {
+func (s *PostgresStore) LoginEmail(ctx context.Context, userID, verifiedHash string) (LoginResponse, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return LoginResponse{}, err
@@ -120,6 +120,15 @@ func (s *PostgresStore) LoginEmail(ctx context.Context, userID string) (LoginRes
 	}
 	if user.Status != "active" {
 		return LoginResponse{}, ErrDisabled
+	}
+	// Recheck under the same user lock used by password reset. A password verified
+	// before a concurrent reset must not create a new session afterwards.
+	var currentHash string
+	if err = tx.QueryRow(ctx, `SELECT password_hash FROM email_credentials WHERE user_id=$1`, userID).Scan(&currentHash); err != nil {
+		return LoginResponse{}, err
+	}
+	if currentHash != verifiedHash {
+		return LoginResponse{}, ErrInvalidCredentials
 	}
 	response, err := s.createSessionTx(ctx, tx, user)
 	if err != nil {

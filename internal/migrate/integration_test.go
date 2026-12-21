@@ -38,15 +38,15 @@ func TestCLIAdapterAndEmbeddedUseSameHistory(t *testing.T) {
 	}
 	r := migrate.NewRunner(pool)
 	applied, version, err := r.Up(ctx, migrationDir)
-	if err != nil || version != 4 || len(applied) != 0 {
+	if err != nil || version != 5 || len(applied) != 0 {
 		t.Fatalf("reapply: %v %d %v", applied, version, err)
 	}
 	status, err := r.Status(ctx, migrationDir)
-	if err != nil || status.Format != "checksum" || len(status.Items) != 4 {
+	if err != nil || status.Format != "checksum" || len(status.Items) != 5 {
 		t.Fatalf("status: %+v %v", status, err)
 	}
 	rolled, version, err := r.DownOne(ctx, migrationDir)
-	if err != nil || rolled != 4 || version != 3 {
+	if err != nil || rolled != 5 || version != 4 {
 		t.Fatalf("down: %d %d %v", rolled, version, err)
 	}
 	if err := migrations.Apply(ctx, pool, list); err != nil {
@@ -102,7 +102,7 @@ func TestLegacyAdoptionPreservesData(t *testing.T) {
 			if version == 2 {
 				count(t, pool, `SELECT count(*) FROM users WHERE email='An@example.com' AND display_name='An'`, 1)
 			}
-			count(t, pool, `SELECT count(*) FROM schema_migrations`, 4)
+			count(t, pool, `SELECT count(*) FROM schema_migrations`, 5)
 		})
 	}
 }
@@ -175,5 +175,5 @@ func TestConcurrentCLIAndEmbeddedMigration(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	count(t, pool, `SELECT count(*) FROM schema_migrations`, 4)
+	count(t, pool, `SELECT count(*) FROM schema_migrations`, 5)
 }

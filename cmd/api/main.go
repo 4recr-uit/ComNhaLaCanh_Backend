@@ -19,6 +19,7 @@ import (
 	"comnhalacanh-backend/internal/chat"
 	"comnhalacanh-backend/internal/database"
 	"comnhalacanh-backend/internal/httpapi"
+	"comnhalacanh-backend/internal/mail"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -97,6 +98,7 @@ func main() {
 	}
 
 	var authService httpapi.AuthService
+	var recoveryService httpapi.RecoveryService
 	if pool != nil {
 		var verifier auth.GoogleVerifier
 		if clientID := strings.TrimSpace(os.Getenv("GOOGLE_WEB_CLIENT_ID")); clientID != "" {
@@ -108,12 +110,27 @@ func main() {
 		} else {
 			logger.Warn("Google authentication disabled: GOOGLE_WEB_CLIENT_ID is empty")
 		}
-		authService = auth.NewService(auth.NewPostgresStore(pool), verifier)
+		store := auth.NewPostgresStore(pool)
+		authService = auth.NewService(store, verifier)
+		key := strings.TrimSpace(os.Getenv("RESEND_API_KEY"))
+		from := strings.TrimSpace(os.Getenv("RESEND_FROM"))
+		resetURL := strings.TrimSpace(os.Getenv("PASSWORD_RESET_URL"))
+		if key != "" || from != "" || resetURL != "" {
+			sender, e := mail.NewResend(key, from, resetURL)
+			if e != nil {
+				logger.Error("invalid password recovery configuration")
+				os.Exit(1)
+			}
+			recovery := auth.NewRecovery(store, sender, auth.NewPasswordHasher(2), func(error) { logger.Error("password recovery job failed") })
+			recoveryService = recovery
+			go recovery.Run(ctx)
+		}
 	} else if strings.TrimSpace(os.Getenv("GOOGLE_WEB_CLIENT_ID")) != "" {
 		logger.Warn("Authentication disabled: PostgreSQL is required")
 	}
 	handler := httpapi.NewHandler(httpapi.ServerConfig{
 		Auth:       authService,
+		Recovery:   recoveryService,
 		Store:      store,
 		ChatClient: chatClient,
 		RatePerMin: ratePerMin,

@@ -12,8 +12,11 @@ func TestLoadMigrations_RepoMigrations(t *testing.T) {
 	if err != nil {
 		t.Fatalf("LoadMigrations: %v", err)
 	}
-	if len(migrations) != 4 {
+	if len(migrations) != 5 {
 		t.Fatalf("expected catalog and auth migrations, got %d", len(migrations))
+	}
+	if migrations[4].Version != 5 || migrations[4].Name != "password_reset" || !strings.Contains(migrations[4].UpSQL, "CREATE TABLE password_reset_tokens") {
+		t.Fatal("password reset migration missing")
 	}
 	m := migrations[0]
 	if migrations[1].Version != 2 || migrations[1].Name != "email_auth" || !strings.Contains(migrations[1].UpSQL, "CREATE TABLE users") {
