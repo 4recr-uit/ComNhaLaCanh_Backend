@@ -174,6 +174,7 @@ type recipeDetailDTO struct {
 	Title            string                  `json:"title"`
 	Summary          string                  `json:"summary"`
 	Category         string                  `json:"category"`
+	SourceCategory   string                  `json:"sourceCategory,omitempty"`
 	Difficulty       string                  `json:"difficulty"`
 	SpiceLevel       string                  `json:"spiceLevel"`
 	TotalMinutes     *int                    `json:"totalMinutes,omitempty"`
@@ -276,6 +277,7 @@ func (h *Handlers) GetRecipe(w http.ResponseWriter, r *http.Request) {
 		Title:            rec.Title,
 		Summary:          rec.Summary,
 		Category:         rec.Category,
+		SourceCategory:   rec.SourceCategory,
 		Difficulty:       rec.Difficulty,
 		SpiceLevel:       rec.SpiceLevel,
 		TotalMinutes:     rec.TotalMinutes,

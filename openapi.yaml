@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Cơm Nhà Lá Cành API
-  version: 1.6.0
+  version: 1.7.0
   description: |
     Backend Go cho ứng dụng Cơm Nhà Lá Cành (gợi ý món từ tủ lạnh, định lượng theo khẩu phần,
     ước tính dinh dưỡng và trợ lý Bếp AI kiểm chứng bởi Go).
@@ -428,7 +428,7 @@ paths:
           in: query
           schema:
             type: string
-            enum: [all, main, soup, vegetable]
+            enum: [all, main, soup, vegetable, other]
         - name: maxMinutes
           in: query
           schema:
@@ -850,7 +850,13 @@ components:
         id: { type: string }
         title: { type: string }
         summary: { type: string }
-        category: { type: string }
+        category:
+          type: string
+          enum: [main, soup, vegetable, other]
+          description: Application meal group; other remains visible in the All list.
+        sourceCategory:
+          type: string
+          description: Original source cooking category, preserved during normalization.
         difficulty: { type: string }
         spiceLevel: { type: string }
         totalMinutes: { type: [integer, "null"] }
@@ -933,7 +939,13 @@ components:
         id: { type: string }
         title: { type: string }
         summary: { type: string }
-        category: { type: string }
+        category:
+          type: string
+          enum: [main, soup, vegetable, other]
+          description: Application meal group; other remains visible in the All list.
+        sourceCategory:
+          type: string
+          description: Original source cooking category, preserved during normalization.
         difficulty: { type: string }
         spiceLevel: { type: string }
         totalMinutes: { type: [integer, "null"] }

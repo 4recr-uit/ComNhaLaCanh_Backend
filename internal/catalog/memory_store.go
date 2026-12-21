@@ -203,7 +203,7 @@ func (s *MemoryStore) ListRecipes(_ context.Context, filter RecipeFilter) (Recip
 				continue
 			}
 		}
-		if filter.Category != "" && filter.Category != "all" && rec.Category != filter.Category {
+		if !MatchesRecipeCategory(rec, filter.Category) {
 			continue
 		}
 		if filter.MaxMinutes > 0 {
