@@ -13,12 +13,13 @@ import (
 	"testing"
 	"time"
 
+	"comnhalacanh-backend/internal/auth"
 	"comnhalacanh-backend/internal/catalog"
 	"comnhalacanh-backend/internal/chat"
 	"comnhalacanh-backend/internal/recommendation"
 )
 
-func setupTestServer(t *testing.T, chatClient chat.InferenceClient, ratePerMin int) http.Handler {
+func setupTestServer(t *testing.T, chatClient chat.InferenceClient, ratePerMin int, accounts ...AuthService) http.Handler {
 	t.Helper()
 	seedPath := filepath.Join("..", "..", "data", "seed.json")
 	ds, err := catalog.LoadDatasetFromFile(seedPath)
@@ -29,12 +30,26 @@ func setupTestServer(t *testing.T, chatClient chat.InferenceClient, ratePerMin i
 	if err != nil {
 		t.Fatalf("NewMemoryStore: %v", err)
 	}
+	var accountService AuthService
+	if len(accounts) > 0 {
+		accountService = accounts[0]
+	}
 	return NewHandler(ServerConfig{
+		Auth:       accountService,
 		Store:      store,
 		ChatClient: chatClient,
 		RatePerMin: ratePerMin,
 		Logger:     slog.New(slog.NewTextHandler(io.Discard, nil)),
 	})
+}
+
+type chatTestAccounts struct{ rateLimitAuthService }
+
+func (chatTestAccounts) Me(_ context.Context, token string) (auth.User, error) {
+	if token != "test-chat-access" {
+		return auth.User{}, auth.ErrUnauthenticated
+	}
+	return auth.User{ID: "chat-user"}, nil
 }
 
 type failingChatClient struct {
@@ -46,7 +61,7 @@ func (f failingChatClient) Generate(_ context.Context, _ chat.InferenceInput) (c
 }
 
 func TestHTTPContracts_SuccessAndErrors(t *testing.T) {
-	handler := setupTestServer(t, nil, 0)
+	handler := setupTestServer(t, nil, 0, chatTestAccounts{})
 
 	// 1. Health check + X-Request-Id header
 	req := httptest.NewRequest(http.MethodGet, "/healthz", nil)
@@ -149,6 +164,7 @@ func TestHTTPContracts_SuccessAndErrors(t *testing.T) {
 
 	// 7. POST /v1/chat invalid empty message -> 400 INVALID_INPUT
 	req = httptest.NewRequest(http.MethodPost, "/v1/chat", bytes.NewBufferString(`{"turnId":"t1","message":"   "}`))
+	req.Header.Set("Authorization", "Bearer test-chat-access")
 	rec = httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 	if rec.Code != http.StatusBadRequest {
@@ -194,8 +210,9 @@ func TestHTTPContracts_RateLimitAndChatFailures(t *testing.T) {
 	}
 
 	// Chat timeout -> 504 TIMEOUT while recommendations remain healthy
-	timeoutHandler := setupTestServer(t, failingChatClient{err: chat.ErrInferenceTimeout}, 0)
+	timeoutHandler := setupTestServer(t, failingChatClient{err: chat.ErrInferenceTimeout}, 0, chatTestAccounts{})
 	reqT := httptest.NewRequest(http.MethodPost, "/v1/chat", bytes.NewBufferString(`{"turnId":"t1","message":"Hôm nay nấu gì?"}`))
+	reqT.Header.Set("Authorization", "Bearer test-chat-access")
 	recT := httptest.NewRecorder()
 	timeoutHandler.ServeHTTP(recT, reqT)
 	if recT.Code != http.StatusGatewayTimeout {
@@ -213,8 +230,9 @@ func TestHTTPContracts_RateLimitAndChatFailures(t *testing.T) {
 	defer qwenMock.Close()
 
 	qwenClient := chat.NewQwenClient(qwenMock.URL, "", chat.DefaultQwenModel, 2*time.Second)
-	downHandler := setupTestServer(t, qwenClient, 0)
+	downHandler := setupTestServer(t, qwenClient, 0, chatTestAccounts{})
 	reqD := httptest.NewRequest(http.MethodPost, "/v1/chat", bytes.NewBufferString(`{"turnId":"t1","message":"Hôm nay nấu gì?"}`))
+	reqD.Header.Set("Authorization", "Bearer test-chat-access")
 	recD := httptest.NewRecorder()
 	downHandler.ServeHTTP(recD, reqD)
 	if recD.Code != http.StatusServiceUnavailable {

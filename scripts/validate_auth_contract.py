@@ -36,6 +36,12 @@ def main():
     root = Path(__file__).resolve().parents[1]
     spec = yaml.load((root / "openapi.yaml").read_text(encoding="utf-8"), Loader=UniqueKeyLoader)
     validate(spec)
+    chat = spec["paths"]["/v1/chat"]["post"]
+    assert chat["security"] == [{"BearerAuth": []}], "Chat must require an account"
+    assert chat["responses"]["401"]["$ref"].endswith("/AuthUnauthenticated")
+    for path, method in (("/v1/ingredients", "get"), ("/v1/recipes", "get"),
+                         ("/v1/recipes/{id}", "get"), ("/v1/recommendations", "post")):
+        assert not spec["paths"][path][method].get("security", spec.get("security", [])), f"Guest access changed: {path}"
     fixture = json.loads((root / "contracts/auth-v1.json").read_text(encoding="utf-8"))
     auth_count = len(fixture["cases"])
     notebook = json.loads((root / "contracts/notebook-v1.json").read_text(encoding="utf-8"))
