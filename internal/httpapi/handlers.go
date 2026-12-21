@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log/slog"
 	"math"
 	"net/http"
 	"strconv"
@@ -21,6 +22,7 @@ import (
 const maxBodyBytes = 1 << 20 // 1 MiB
 
 type Handlers struct {
+	logger     *slog.Logger
 	store      catalog.Store
 	engine     *recommendation.Engine
 	chat       *chat.Service
@@ -29,6 +31,7 @@ type Handlers struct {
 
 func NewHandlers(store catalog.Store, engine *recommendation.Engine, chatSvc *chat.Service) *Handlers {
 	return &Handlers{
+		logger: slog.Default(),
 		store:  store,
 		engine: engine,
 		chat:   chatSvc,
@@ -314,7 +317,8 @@ func (h *Handlers) Chat(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	resp, err := h.chat.Reply(r.Context(), req)
+	ctx := chat.WithLogger(r.Context(), h.logger.With("requestId", RequestIDFromContext(r.Context())))
+	resp, err := h.chat.Reply(ctx, req)
 	if err != nil {
 		switch {
 		case errors.Is(err, chat.ErrInvalidChatInput):

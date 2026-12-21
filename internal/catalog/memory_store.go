@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"sort"
 	"strings"
 	"sync"
@@ -18,12 +19,14 @@ import (
 // MemoryStore is an in-memory implementation of Store suitable for development,
 // standalone mode without PostgreSQL, and fast deterministic tests.
 type MemoryStore struct {
-	mu          sync.RWMutex
-	ingredients map[string]Ingredient
-	ingOrder    []string
-	recipes     map[string]Recipe
-	recOrder    []string
-	collections map[string]Collection
+	titles          *RecipeIndex
+	chatIngredients map[string]Ingredient
+	mu              sync.RWMutex
+	ingredients     map[string]Ingredient
+	ingOrder        []string
+	recipes         map[string]Recipe
+	recOrder        []string
+	collections     map[string]Collection
 }
 
 // NewMemoryStore creates an initialized MemoryStore populated with ds.
@@ -78,6 +81,14 @@ func (s *MemoryStore) UpsertDataset(_ context.Context, ds Dataset) error {
 	for _, col := range ds.Collections {
 		s.collections[col.ID] = col
 	}
+	// Upserts replace complete ingredient and recipe values. Readers can
+	// continue using the previous snapshot after releasing the store lock.
+	rows := make([]Recipe, 0, len(s.recOrder))
+	for _, id := range s.recOrder {
+		rows = append(rows, s.recipes[id])
+	}
+	s.titles = indexTitles(rows)
+	s.chatIngredients = maps.Clone(s.ingredients)
 
 	return nil
 }

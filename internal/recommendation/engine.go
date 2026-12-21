@@ -206,13 +206,19 @@ func (e *Engine) EvaluateRecipe(ctx context.Context, rec catalog.Recipe, req Req
 	if err != nil {
 		return RecipeMatch{}, false, err
 	}
+	match, blocked := EvaluateWithIngredients(rec, ingMap, req)
+	return match, blocked, nil
+}
+
+// EvaluateWithIngredients reuses the same detailed records as the nutrition calculation.
+func EvaluateWithIngredients(rec catalog.Recipe, ingMap map[string]catalog.Ingredient, req Request) (RecipeMatch, bool) {
 	avoided := normalizeSet(req.Taste.Avoided)
 	if ContainsAvoidedIngredient(rec, ingMap, avoided) {
-		return RecipeMatch{}, true, nil
+		return RecipeMatch{}, true
 	}
 	preferred := normalizeSet(req.Taste.PreferredTags)
 	pantryAgg := aggregatePantry(req.Pantry, ingMap)
-	return EvaluateRecipeWithContext(rec, ingMap, pantryAgg, req.Servings, req.Taste.SpiceLevel, preferred), false, nil
+	return EvaluateRecipeWithContext(rec, ingMap, pantryAgg, req.Servings, req.Taste.SpiceLevel, preferred), false
 }
 
 // ContainsAvoidedIngredient reports whether rec contains any ingredient matching avoided IDs or avoidTags.

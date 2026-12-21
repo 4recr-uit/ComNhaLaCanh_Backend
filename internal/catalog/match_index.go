@@ -3,12 +3,14 @@ package catalog
 import (
 	"context"
 	"encoding/json"
-	"github.com/jackc/pgx/v5"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 )
 
 // Readers treat the shared rows and maps as immutable. Detailed steps still come from GetRecipe.
 type matchSnapshot struct {
+	titles      *RecipeIndex
 	recipes     []Recipe
 	ingredients map[string]Ingredient
 	search      map[string]string
@@ -112,6 +114,7 @@ func (s *PostgresStore) snapshot(ctx context.Context) (*matchSnapshot, error) {
 	if err := tx.Commit(ctx); err != nil {
 		return nil, err
 	}
+	snap.titles = indexTitles(snap.recipes)
 	snap.expires = time.Now().Add(5 * time.Minute)
 	s.cached = snap
 	return snap, nil

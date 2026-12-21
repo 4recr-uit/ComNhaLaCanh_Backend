@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"comnhalacanh-backend/internal/catalog"
@@ -18,6 +20,7 @@ import (
 const (
 	MaxMessageLength = 500
 	MaxHistoryTurns  = 6
+	maxCandidates    = 5
 )
 
 var (
@@ -26,6 +29,20 @@ var (
 	ErrRecipeAvoided    = errors.New("recipe contains avoided ingredient")
 	servingPattern      = regexp.MustCompile(`(\d+)\s*(phan|nguoi|suat)`)
 )
+
+type loggerKey struct{}
+
+// WithLogger attaches request-scoped metadata without logging the conversation.
+func WithLogger(ctx context.Context, logger *slog.Logger) context.Context {
+	return context.WithValue(ctx, loggerKey{}, logger)
+}
+
+func loggerFor(ctx context.Context) *slog.Logger {
+	if logger, ok := ctx.Value(loggerKey{}).(*slog.Logger); ok {
+		return logger
+	}
+	return slog.Default()
+}
 
 // HistoryTurn represents one prior conversation turn passed by the client (stateless guest mode).
 type HistoryTurn struct {
@@ -102,6 +119,14 @@ func (s *Service) Reply(ctx context.Context, req Request) (Response, error) {
 		history = history[len(history)-MaxHistoryTurns:]
 	}
 
+	// The gateway accepts at most 3000 characters per historical message.
+	// A full recipe reply can exceed that. Keep the original client data intact.
+	history = append([]HistoryTurn(nil), history...)
+	for i := range history {
+		if utf8.RuneCountInString(history[i].Content) > 3000 {
+			history[i].Content = string([]rune(history[i].Content)[:3000])
+		}
+	}
 	servings := req.Servings
 	if inferred, ok := extractServingsFromQuestion(msg); ok {
 		servings = inferred
@@ -110,14 +135,12 @@ func (s *Service) Reply(ctx context.Context, req Request) (Response, error) {
 		servings = 2
 	}
 
-	allRecipes, ingMap, err := catalog.MatchData(ctx, s.store)
+	start := time.Now()
+	idx, ingMap, err := catalog.ChatData(ctx, s.store)
 	if err != nil {
 		return Response{}, err
 	}
-	recipeByID := make(map[string]*catalog.Recipe, len(allRecipes))
-	for n := range allRecipes {
-		recipeByID[allRecipes[n].ID] = &allRecipes[n]
-	}
+	loaded := time.Now()
 	avoided := make(map[string]struct{}, len(req.Taste.Avoided))
 	for _, a := range req.Taste.Avoided {
 		if n := textnorm.Normalize(a); n != "" {
@@ -125,21 +148,20 @@ func (s *Service) Reply(ctx context.Context, req Request) (Response, error) {
 		}
 	}
 
-	var focused *catalog.Recipe
+	focused, clarify, err := resolveRecipe(idx, req, history, ingMap, avoided)
+	if err != nil {
+		return Response{}, err
+	}
+	if clarify != nil {
+		return *clarify, nil
+	}
+	resolved := time.Now()
 	var calcSummary *CalculationSummary
 	var nutritionEst *nutrition.Estimate
+	var candidates []recommendation.RecipeMatch
 
-	if req.RecipeID != "" {
-		entry, exists := recipeByID[req.RecipeID]
-		if !exists {
-			return Response{}, ErrRecipeNotFound
-		}
-		rec := *entry
-		if recommendation.ContainsAvoidedIngredient(rec, ingMap, avoided) {
-			return Response{}, ErrRecipeAvoided
-		}
-		focused = &rec
-
+	if focused != nil {
+		rec := *focused
 		if req.Servings == 0 {
 			if inferred, ok := extractServingsFromQuestion(msg); ok {
 				servings = inferred
@@ -148,15 +170,25 @@ func (s *Service) Reply(ctx context.Context, req Request) (Response, error) {
 			}
 		}
 
-		match, _, err := s.engine.EvaluateRecipe(ctx, rec, recommendation.Request{
+		ids := make([]string, 0, len(rec.Ingredients)+len(req.Pantry))
+		for _, line := range rec.Ingredients {
+			ids = append(ids, line.IngredientID)
+		}
+		for _, item := range req.Pantry {
+			ids = append(ids, item.IngredientID)
+		}
+		detail, err := s.store.GetIngredientsByIDs(ctx, ids)
+		if err != nil {
+			return Response{}, err
+		}
+		match, blocked := recommendation.EvaluateWithIngredients(rec, detail, recommendation.Request{
 			Pantry:   req.Pantry,
 			Servings: servings,
 			Taste:    req.Taste,
 		})
-		if err != nil {
-			return Response{}, err
+		if blocked {
+			return Response{}, ErrRecipeAvoided
 		}
-
 		calcSummary = &CalculationSummary{
 			RecipeID:       rec.ID,
 			Servings:       servings,
@@ -166,31 +198,22 @@ func (s *Service) Reply(ctx context.Context, req Request) (Response, error) {
 			UnknownItems:   match.UnknownItems,
 			SeasoningNotes: match.SeasoningNotes,
 		}
-		ids := make([]string, 0, len(rec.Ingredients))
-		for _, line := range rec.Ingredients {
-			ids = append(ids, line.IngredientID)
-		}
-		detail, err := s.store.GetIngredientsByIDs(ctx, ids)
+		est := nutrition.Calculate(rec, detail, servings)
+		nutritionEst = &est
+	} else if len(req.Pantry) > 0 {
+		recResp, err := s.engine.Recommend(ctx, recommendation.Request{
+			Pantry:   req.Pantry,
+			Servings: servings,
+			Taste:    req.Taste,
+		})
 		if err != nil {
 			return Response{}, err
 		}
-		est := nutrition.Calculate(rec, detail, servings)
-		nutritionEst = &est
+		for _, group := range [][]recommendation.RecipeMatch{recResp.CookNow, recResp.NeedCheck, recResp.NeedMore} {
+			candidates = append(candidates, group[:min(len(group), maxCandidates-len(candidates))]...)
+		}
 	}
-
-	recResp, err := s.engine.Recommend(ctx, recommendation.Request{
-		Pantry:   req.Pantry,
-		Servings: servings,
-		Taste:    req.Taste,
-	})
-	if err != nil {
-		return Response{}, err
-	}
-	candidates := make([]recommendation.RecipeMatch, 0, len(recResp.CookNow)+len(recResp.NeedCheck)+len(recResp.NeedMore))
-	candidates = append(candidates, recResp.CookNow...)
-	candidates = append(candidates, recResp.NeedCheck...)
-	candidates = append(candidates, recResp.NeedMore...)
-
+	prepared := time.Now()
 	modelReply, err := s.client.Generate(ctx, InferenceInput{
 		UserMessage:      msg,
 		History:          history,
@@ -201,7 +224,21 @@ func (s *Service) Reply(ctx context.Context, req Request) (Response, error) {
 		CandidateMatches: candidates,
 		Taste:            req.Taste,
 	})
+	loggerFor(ctx).InfoContext(ctx, "chat stages",
+		"catalog_ms", loaded.Sub(start).Milliseconds(), "resolve_ms", resolved.Sub(loaded).Milliseconds(),
+		"prepare_ms", prepared.Sub(resolved).Milliseconds(), "gateway_ms", time.Since(prepared).Milliseconds(),
+		"focused", focused != nil, "candidates", len(candidates), "failed", err != nil,
+		"timeout", errors.Is(err, ErrInferenceTimeout))
 	if err != nil {
+		// An unavailable gateway cannot validate generated text. For simple
+		// catalog lookups only, offer the already filtered card without
+		// inventing an answer or claiming that model inference succeeded.
+		if ctx.Err() == nil && focused != nil && len(avoided) == 0 && !errors.Is(err, errOutsideContext) &&
+			(errors.Is(err, ErrInferenceTimeout) || errors.Is(err, ErrInferenceUnavailable)) &&
+			cardLookup(msg, focused.Title) {
+			return Response{TurnID: turnID, Reply: "Bếp AI đang tạm gián đoạn. Bạn có thể mở thẻ công thức bên dưới để xem cách làm.",
+				Recipes: []catalog.RecipeSummary{focused.ToSummary()}}, nil
+		}
 		return Response{}, err
 	}
 
@@ -212,8 +249,8 @@ func (s *Service) Reply(ctx context.Context, req Request) (Response, error) {
 		if _, seen := seenCards[id]; seen {
 			continue
 		}
-		ptr, exists := recipeByID[id]
-		if !exists {
+		ptr := idx.ByID(id)
+		if ptr == nil || (focused != nil && focused.ID != id) {
 			continue
 		}
 		rec := *ptr

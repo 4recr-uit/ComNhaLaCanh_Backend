@@ -22,6 +22,7 @@ import (
 var (
 	ErrInferenceTimeout     = errors.New("chat inference timeout")
 	ErrInferenceUnavailable = errors.New("chat inference unavailable")
+	errOutsideContext       = fmt.Errorf("%w: reference outside supplied context", ErrInferenceUnavailable)
 )
 
 // InferenceInput carries strictly Go-grounded context to the inference model.
@@ -158,12 +159,12 @@ Quy tắc bắt buộc:
 		return ModelReply{}, fmt.Errorf("%w: %v", ErrInferenceUnavailable, err)
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		loggerFor(ctx).WarnContext(ctx, "inference response", "status", resp.StatusCode, "challenge", resp.Header.Get("cf-mitigated") == "challenge")
+	}
 
 	if resp.StatusCode == http.StatusGatewayTimeout || resp.StatusCode == http.StatusRequestTimeout {
 		return ModelReply{}, ErrInferenceTimeout
-	}
-	if resp.StatusCode >= 500 || resp.StatusCode == http.StatusTooManyRequests {
-		return ModelReply{}, fmt.Errorf("%w: status %d", ErrInferenceUnavailable, resp.StatusCode)
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return ModelReply{}, fmt.Errorf("%w: status %d", ErrInferenceUnavailable, resp.StatusCode)
@@ -183,7 +184,25 @@ Quy tắc bắt buộc:
 	}
 
 	content := strings.TrimSpace(parsed.Choices[0].Message.Content)
-	return parseModelJSONOrText(content), nil
+	if content == "" {
+		return ModelReply{}, fmt.Errorf("%w: empty reply", ErrInferenceUnavailable)
+	}
+	reply := parseModelJSONOrText(content)
+	for _, id := range reply.ReferencedRecipeIDs {
+		permitted := input.FocusedRecipe != nil && id == input.FocusedRecipe.ID
+		if input.FocusedRecipe == nil {
+			for _, m := range input.CandidateMatches[:min(maxCandidates, len(input.CandidateMatches))] {
+				if id == m.Recipe.ID {
+					permitted = true
+					break
+				}
+			}
+		}
+		if !permitted {
+			return ModelReply{}, errOutsideContext
+		}
+	}
+	return reply, nil
 }
 
 func isTimeoutErr(err error) bool {
@@ -229,7 +248,7 @@ func buildModelContextPayload(input InferenceInput) map[string]any {
 		payload["nutrition"] = input.Nutrition
 	}
 	if len(input.CandidateMatches) > 0 {
-		limit := min(5, len(input.CandidateMatches))
+		limit := min(maxCandidates, len(input.CandidateMatches))
 		cands := make([]map[string]any, 0, limit)
 		for _, m := range input.CandidateMatches[:limit] {
 			cands = append(cands, map[string]any{
