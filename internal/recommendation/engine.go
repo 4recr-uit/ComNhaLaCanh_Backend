@@ -108,16 +108,10 @@ func (e *Engine) Recommend(ctx context.Context, req Request) (Response, error) {
 		req.Servings = 2
 	}
 
-	recipes, err := e.store.ListAllRecipes(ctx)
+	recipes, ingMap, err := catalog.MatchData(ctx, e.store)
 	if err != nil {
 		return Response{}, err
 	}
-
-	ingMap, err := e.loadNeededIngredients(ctx, recipes, req.Pantry)
-	if err != nil {
-		return Response{}, err
-	}
-
 	avoided := normalizeSet(req.Taste.Avoided)
 	preferred := normalizeSet(req.Taste.PreferredTags)
 
@@ -128,12 +122,37 @@ func (e *Engine) Recommend(ctx context.Context, req Request) (Response, error) {
 		NeedMore:  []RecipeMatch{},
 	}
 
-	eligible := make([]catalog.Recipe, 0, len(recipes))
-	for _, rec := range recipes {
-		if !PassesFilters(rec, ingMap, req.Category, req.MaxMinutes, avoided) {
+	// Bound the personalized result without truncating the searchable catalog.
+	const maxGroup = 50
+	large := len(recipes) > 500
+	pantryAgg := aggregatePantry(req.Pantry, ingMap)
+	eligible := make([]*catalog.Recipe, 0, 256)
+
+	for n := range recipes {
+		rec := recipes[n]
+		if !PassesFilters(rec, ingMap, req.Category, req.MaxMinutes, nil) {
 			continue
 		}
-		eligible = append(eligible, rec)
+		if large && len(req.Pantry) > 0 {
+			overlap := false
+			for _, ln := range rec.Ingredients {
+				if ln.Role == catalog.RoleMain && pantryAgg[pantryKey{ingredientID: ln.IngredientID, state: ingMap[ln.IngredientID].State}] != nil {
+					overlap = true
+					break
+				}
+			}
+			if !overlap {
+				continue
+			}
+		}
+		if ContainsAvoidedIngredient(rec, ingMap, avoided) {
+			continue
+		}
+
+		eligible = append(eligible, &recipes[n])
+		if large && len(req.Pantry) == 0 && len(eligible) >= maxGroup {
+			break
+		}
 	}
 
 	if len(eligible) == 0 {
@@ -154,10 +173,8 @@ func (e *Engine) Recommend(ctx context.Context, req Request) (Response, error) {
 		return resp, nil
 	}
 
-	pantryAgg := aggregatePantry(req.Pantry, ingMap)
-
 	for _, rec := range eligible {
-		match := EvaluateRecipeWithContext(rec, ingMap, pantryAgg, req.Servings, req.Taste.SpiceLevel, preferred)
+		match := EvaluateRecipeWithContext(*rec, ingMap, pantryAgg, req.Servings, req.Taste.SpiceLevel, preferred)
 		switch match.Group {
 		case GroupCookNow:
 			resp.CookNow = append(resp.CookNow, match)
@@ -171,6 +188,11 @@ func (e *Engine) Recommend(ctx context.Context, req Request) (Response, error) {
 	sortMatches(resp.CookNow)
 	sortMatches(resp.NeedCheck)
 	sortMatches(resp.NeedMore)
+	if large {
+		resp.CookNow = resp.CookNow[:min(len(resp.CookNow), maxGroup)]
+		resp.NeedCheck = resp.NeedCheck[:min(len(resp.NeedCheck), maxGroup)]
+		resp.NeedMore = resp.NeedMore[:min(len(resp.NeedMore), maxGroup)]
+	}
 
 	return resp, nil
 }
@@ -372,6 +394,11 @@ func EvaluateRecipeWithContext(
 			continue
 		}
 
+		if !line.hasQty && ing.State == "unknown" && line.note != "" {
+			// Imported quantities without a compatible measurement require confirmation.
+			unknownItems = append(unknownItems, UnknownItem{IngredientID: line.ingredientID, DisplayName: line.displayName, Prompt: "Kiểm tra lượng " + line.displayName + " theo công thức: " + line.note})
+			continue
+		}
 		if !line.hasQty {
 			// Recipe itself has no target quantity; presence suffices.
 			if line.role == catalog.RoleMain {
@@ -531,6 +558,10 @@ func sortMatches(matches []RecipeMatch) {
 		rb := ratio(b.MatchedMainCount, b.TotalMainCount)
 		if math.Abs(ra-rb) > 1e-9 {
 			return ra > rb
+		}
+		// Prefer the complete dish that uses more of the supplied main ingredients.
+		if a.Group == GroupCookNow && b.Group == GroupCookNow && a.MatchedMainCount != b.MatchedMainCount {
+			return a.MatchedMainCount > b.MatchedMainCount
 		}
 		if len(a.MissingItems) != len(b.MissingItems) {
 			return len(a.MissingItems) < len(b.MissingItems)

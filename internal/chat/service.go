@@ -92,6 +92,11 @@ func (s *Service) Reply(ctx context.Context, req Request) (Response, error) {
 		return Response{}, fmt.Errorf("%w: servings must be between 1 and 50", ErrInvalidChatInput)
 	}
 
+	for _, p := range req.Pantry {
+		if p.Quantity != nil && *p.Quantity <= 0 {
+			return Response{}, fmt.Errorf("%w: quantity must be positive", ErrInvalidChatInput)
+		}
+	}
 	history := req.History
 	if len(history) > MaxHistoryTurns {
 		history = history[len(history)-MaxHistoryTurns:]
@@ -105,33 +110,14 @@ func (s *Service) Reply(ctx context.Context, req Request) (Response, error) {
 		servings = 2
 	}
 
-	allRecipes, err := s.store.ListAllRecipes(ctx)
+	allRecipes, ingMap, err := catalog.MatchData(ctx, s.store)
 	if err != nil {
 		return Response{}, err
 	}
-
-	recipeByID := make(map[string]catalog.Recipe, len(allRecipes))
-	ingIDSet := make(map[string]struct{})
-	for _, r := range allRecipes {
-		recipeByID[r.ID] = r
-		for _, line := range r.Ingredients {
-			ingIDSet[line.IngredientID] = struct{}{}
-		}
+	recipeByID := make(map[string]*catalog.Recipe, len(allRecipes))
+	for n := range allRecipes {
+		recipeByID[allRecipes[n].ID] = &allRecipes[n]
 	}
-	for _, p := range req.Pantry {
-		if p.IngredientID != "" {
-			ingIDSet[p.IngredientID] = struct{}{}
-		}
-	}
-	ingIDs := make([]string, 0, len(ingIDSet))
-	for id := range ingIDSet {
-		ingIDs = append(ingIDs, id)
-	}
-	ingMap, err := s.store.GetIngredientsByIDs(ctx, ingIDs)
-	if err != nil {
-		return Response{}, err
-	}
-
 	avoided := make(map[string]struct{}, len(req.Taste.Avoided))
 	for _, a := range req.Taste.Avoided {
 		if n := textnorm.Normalize(a); n != "" {
@@ -144,10 +130,11 @@ func (s *Service) Reply(ctx context.Context, req Request) (Response, error) {
 	var nutritionEst *nutrition.Estimate
 
 	if req.RecipeID != "" {
-		rec, exists := recipeByID[req.RecipeID]
+		entry, exists := recipeByID[req.RecipeID]
 		if !exists {
 			return Response{}, ErrRecipeNotFound
 		}
+		rec := *entry
 		if recommendation.ContainsAvoidedIngredient(rec, ingMap, avoided) {
 			return Response{}, ErrRecipeAvoided
 		}
@@ -179,7 +166,15 @@ func (s *Service) Reply(ctx context.Context, req Request) (Response, error) {
 			UnknownItems:   match.UnknownItems,
 			SeasoningNotes: match.SeasoningNotes,
 		}
-		est := nutrition.Calculate(rec, ingMap, servings)
+		ids := make([]string, 0, len(rec.Ingredients))
+		for _, line := range rec.Ingredients {
+			ids = append(ids, line.IngredientID)
+		}
+		detail, err := s.store.GetIngredientsByIDs(ctx, ids)
+		if err != nil {
+			return Response{}, err
+		}
+		est := nutrition.Calculate(rec, detail, servings)
 		nutritionEst = &est
 	}
 
@@ -217,10 +212,11 @@ func (s *Service) Reply(ctx context.Context, req Request) (Response, error) {
 		if _, seen := seenCards[id]; seen {
 			continue
 		}
-		rec, exists := recipeByID[id]
+		ptr, exists := recipeByID[id]
 		if !exists {
 			continue
 		}
+		rec := *ptr
 		if recommendation.ContainsAvoidedIngredient(rec, ingMap, avoided) {
 			continue
 		}
