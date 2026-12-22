@@ -7,7 +7,7 @@ import (
 	"comnhalacanh-backend/internal/recommendation"
 )
 
-func TestSearchPhrase(t *testing.T) {
+func TestParseFoodQuery(t *testing.T) {
 	for msg, want := range map[string]string{
 		"Hướng dẫn làm món ức gà chiên bơ tỏi": "ức gà chiên bơ tỏi",
 		"cách làm bún mắm miền tây nhé":        "bún mắm miền tây",
@@ -16,13 +16,59 @@ func TestSearchPhrase(t *testing.T) {
 		"Nấu gì với ức gà?":                    "ức gà",
 		"gợi ý món có tôm":                     "tôm",
 		"món ngon từ đậu hũ cho 4 người":       "đậu hũ",
+		"Túi muốn làm gà":                      "gà",
+		"tui muốn ăn thịt lợn":                 "thịt lợn",
+		"tôi muốn ăn thịt lợn":                 "thịt lợn",
+		"mình thèm gà quá":                     "gà",
+		"hôm nay ăn gà nha":                    "gà",
+		"tui tính nấu bún bò cho bữa tối":      "bún bò",
+		"có gà nè, làm gì ngon":                "gà",
+		"tôi có 600g cá lăng trong tủ lạnh":    "cá lăng trong tủ lạnh",
 		"gợi ý món không có tôm":               "",
 		"mình dị ứng tôm thì nấu món gì":       "",
-		"một hai ba bốn năm sáu bảy tám chín":  "một hai ba bốn năm sáu bảy tám",
+		"muốn ăn gì đó ngon":                   "",
+		"hôm nay nấu gì":                       "",
+		"tủ lạnh còn gì nấu được":              "",
+		"ê nấu giùm tui món gì từ tôm coi":     "tôm",
 		"?!": "",
 	} {
-		if got := strings.Join(searchPhrase(msg), " "); got != want {
+		food := parseFoodQuery(msg)
+		if got := strings.Join(food.full[food.lead:], " "); got != want {
 			t.Errorf("%q: got %q, want %q", msg, got, want)
+		}
+	}
+}
+
+func TestPantryOnlyAnswersOpenQuestions(t *testing.T) {
+	store, engine := newTestCatalogAndEngine(t)
+	for msg, want := range map[string]bool{
+		"hôm nay nấu gì":                         true,
+		"muốn ăn gì đó ngon":                     true,
+		"muốn nấu món gì đó từ đồ trong tủ lạnh": true,
+		"tui muốn ăn thịt lợn":                   false,
+		"Túi muốn làm gà":                        false,
+	} {
+		client := &recordingClient{}
+		_, err := NewService(store, engine, client).Reply(t.Context(), Request{
+			Message: msg, Pantry: []recommendation.PantryItem{{IngredientID: "rau-muong"}},
+		})
+		if err != nil || len(client.inputs) != 1 {
+			t.Fatalf("%q: %v", msg, err)
+		}
+		pantry := false
+		for _, m := range client.inputs[0].CandidateMatches {
+			pantry = pantry || strings.HasPrefix(m.Recipe.Title, "Rau muống")
+		}
+		if pantry != want {
+			t.Errorf("%q: pantry dishes offered = %v, want %v", msg, pantry, want)
+		}
+	}
+}
+
+func TestPorkWordsAreInterchangeable(t *testing.T) {
+	for in, want := range map[string]string{"thịt lợn kho": "thịt heo kho", "sườn heo": "sườn lợn", "gà": ""} {
+		if got := regionalVariant(in); got != want {
+			t.Errorf("%q: got %q, want %q", in, got, want)
 		}
 	}
 }
