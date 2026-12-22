@@ -260,10 +260,8 @@ func (s *PostgresStore) SearchIngredients(ctx context.Context, query string, lim
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
 
-	matched := make([]Ingredient, 0, limit)
-	matchedIDs := make([]string, 0, limit)
+	matched := make([]Ingredient, 0)
 	for rows.Next() {
 		var ing Ingredient
 		var aliasesJSON, avoidJSON, unitsJSON []byte
@@ -272,6 +270,7 @@ func (s *PostgresStore) SearchIngredients(ctx context.Context, query string, lim
 			&ing.State, &ing.StateLabel, &ing.Category, &avoidJSON,
 			&ing.DefaultUnit, &unitsJSON,
 		); err != nil {
+			rows.Close()
 			return nil, err
 		}
 		_ = json.Unmarshal(aliasesJSON, &ing.Aliases)
@@ -280,20 +279,65 @@ func (s *PostgresStore) SearchIngredients(ctx context.Context, query string, lim
 
 		if len(terms) == 0 || textnorm.ContainsAllTerms(ing.SearchName, terms) {
 			matched = append(matched, ing)
-			matchedIDs = append(matchedIDs, ing.ID)
-			if len(matched) >= limit {
-				break
-			}
 		}
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return nil, err
+	}
+	rows.Close()
+
+	matchedIDs := make([]string, 0, len(matched))
+	for _, ing := range matched {
+		matchedIDs = append(matchedIDs, ing.ID)
+	}
+	recipeCounts, err := s.ingredientRecipeCounts(ctx, matchedIDs)
+	if err != nil {
+		return nil, err
+	}
+	rankIngredients(query, matched, recipeCounts)
+	if len(matched) > limit {
+		matched = matched[:limit]
+	}
+
+	returnedIDs := make([]string, 0, len(matched))
+	for _, ing := range matched {
+		returnedIDs = append(returnedIDs, ing.ID)
+	}
+	if err := s.attachIngredientDetails(ctx, matched, returnedIDs); err != nil {
+		return nil, err
+	}
+	return matched, nil
+}
+
+// ingredientRecipeCounts returns the number of distinct recipes using each of ids.
+func (s *PostgresStore) ingredientRecipeCounts(ctx context.Context, ids []string) (map[string]int, error) {
+	counts := make(map[string]int, len(ids))
+	if len(ids) == 0 {
+		return counts, nil
+	}
+	rows, err := s.pool.Query(ctx, `
+		SELECT ingredient_id, count(DISTINCT recipe_id)
+		FROM recipe_ingredients
+		WHERE ingredient_id = ANY($1)
+		GROUP BY ingredient_id
+	`, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id string
+		var n int
+		if err := rows.Scan(&id, &n); err != nil {
+			return nil, err
+		}
+		counts[id] = n
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-
-	if err := s.attachIngredientDetails(ctx, matched, matchedIDs); err != nil {
-		return nil, err
-	}
-	return matched, nil
+	return counts, nil
 }
 
 // GetIngredientsByIDs loads a map of ingredients with their conversions and nutrition profiles.

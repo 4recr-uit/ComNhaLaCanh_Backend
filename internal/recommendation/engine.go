@@ -133,17 +133,8 @@ func (e *Engine) Recommend(ctx context.Context, req Request) (Response, error) {
 		if !PassesFilters(rec, ingMap, req.Category, req.MaxMinutes, nil) {
 			continue
 		}
-		if large && len(req.Pantry) > 0 {
-			overlap := false
-			for _, ln := range rec.Ingredients {
-				if ln.Role == catalog.RoleMain && pantryAgg[pantryKey{ingredientID: ln.IngredientID, state: ingMap[ln.IngredientID].State}] != nil {
-					overlap = true
-					break
-				}
-			}
-			if !overlap {
-				continue
-			}
+		if large && len(req.Pantry) > 0 && !sharesMainIngredient(&rec, ingMap, pantryAgg) {
+			continue
 		}
 		if ContainsAvoidedIngredient(rec, ingMap, avoided) {
 			continue
@@ -156,6 +147,11 @@ func (e *Engine) Recommend(ctx context.Context, req Request) (Response, error) {
 	}
 
 	if len(eligible) == 0 {
+		// Distinguish "no catalog recipe uses these ingredients" from "filters removed every match".
+		if large && len(req.Pantry) > 0 && !anySharesMainIngredient(recipes, ingMap, pantryAgg) {
+			resp.Message = "Chưa tìm thấy món dùng những nguyên liệu này. Bạn hãy tìm và chọn lại nguyên liệu trong Tủ lạnh, hoặc thêm nguyên liệu khác."
+			return resp, nil
+		}
 		resp.FilteredOutAll = true
 		resp.EmptyPantry = len(req.Pantry) == 0
 		resp.Message = "Không có món phù hợp với bộ lọc và nguyên liệu muốn tránh hiện tại. Bạn có thể nới thời gian nấu hoặc đổi loại món."
@@ -269,6 +265,7 @@ type pantryBucket struct {
 func aggregatePantry(items []PantryItem, ingMap map[string]catalog.Ingredient) map[pantryKey]*pantryBucket {
 	buckets := make(map[pantryKey]*pantryBucket, len(items))
 	for _, item := range items {
+		item = resolvePantryItem(item, ingMap)
 		ing, ok := ingMap[item.IngredientID]
 		state := strings.TrimSpace(item.State)
 		if state == "" && ok {
@@ -286,6 +283,26 @@ func aggregatePantry(items []PantryItem, ingMap map[string]catalog.Ingredient) m
 		b.lines = append(b.lines, item)
 	}
 	return buckets
+}
+
+// sharesMainIngredient reports whether any main ingredient of rec is present in the pantry.
+func sharesMainIngredient(rec *catalog.Recipe, ingMap map[string]catalog.Ingredient, pantryAgg map[pantryKey]*pantryBucket) bool {
+	for _, ln := range rec.Ingredients {
+		if ln.Role == catalog.RoleMain && pantryAgg[pantryKey{ingredientID: ln.IngredientID, state: ingMap[ln.IngredientID].State}] != nil {
+			return true
+		}
+	}
+	return false
+}
+
+// anySharesMainIngredient scans the whole catalog; it runs only on the empty-result path.
+func anySharesMainIngredient(recipes []catalog.Recipe, ingMap map[string]catalog.Ingredient, pantryAgg map[pantryKey]*pantryBucket) bool {
+	for n := range recipes {
+		if sharesMainIngredient(&recipes[n], ingMap, pantryAgg) {
+			return true
+		}
+	}
+	return false
 }
 
 type mergedReqLine struct {

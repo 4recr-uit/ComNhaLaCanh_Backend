@@ -24,6 +24,7 @@ type MemoryStore struct {
 	mu              sync.RWMutex
 	ingredients     map[string]Ingredient
 	ingOrder        []string
+	ingRecipeCounts map[string]int
 	recipes         map[string]Recipe
 	recOrder        []string
 	searchDocs      map[string]SearchDocument
@@ -90,6 +91,7 @@ func (s *MemoryStore) UpsertDataset(_ context.Context, ds Dataset) error {
 		rows = append(rows, s.recipes[id])
 	}
 	s.titles = indexTitles(rows)
+	s.ingRecipeCounts = countRecipesPerIngredient(s.recipes)
 	s.chatIngredients = maps.Clone(s.ingredients)
 	s.searchDocs = make(map[string]SearchDocument, len(s.recipes))
 	for id, rec := range s.recipes {
@@ -99,7 +101,8 @@ func (s *MemoryStore) UpsertDataset(_ context.Context, ds Dataset) error {
 	return nil
 }
 
-// SearchIngredients matches query terms against ingredient name, aliases, and state label (accent-insensitive).
+// SearchIngredients matches query terms against ingredient name, aliases, and state label (accent-insensitive),
+// then ranks all matches before truncating to limit.
 func (s *MemoryStore) SearchIngredients(_ context.Context, query string, limit int) ([]Ingredient, error) {
 	if limit <= 0 {
 		limit = 20
@@ -113,15 +116,21 @@ func (s *MemoryStore) SearchIngredients(_ context.Context, query string, limit i
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
-	out := make([]Ingredient, 0, min(limit, len(s.ingOrder)))
+	matches := make([]Ingredient, 0, len(s.ingOrder))
 	for _, id := range s.ingOrder {
 		ing := s.ingredients[id]
 		if len(terms) == 0 || textnorm.ContainsAllTerms(ing.SearchName, terms) {
-			out = append(out, cloneIngredient(ing))
-			if len(out) >= limit {
-				break
-			}
+			matches = append(matches, ing)
 		}
+	}
+	rankIngredients(query, matches, s.ingRecipeCounts)
+	if len(matches) > limit {
+		matches = matches[:limit]
+	}
+
+	out := make([]Ingredient, 0, len(matches))
+	for _, ing := range matches {
+		out = append(out, cloneIngredient(ing))
 	}
 	return out, nil
 }
