@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -224,7 +225,7 @@ func (s *Service) reply(ctx context.Context, req Request, onDelta func(string) e
 			est = nutrition.Calculate(rec, detail, servings)
 		}
 		nutritionEst = &est
-	} else if found, usePantry, err := s.searchCandidates(ctx, idx, req, servings); err != nil {
+	} else if found, usePantry, err := s.searchCandidates(ctx, idx, ingMap, req, servings); err != nil {
 		return Response{}, err
 	} else if len(found) > 0 {
 		candidates = found
@@ -282,9 +283,23 @@ func (s *Service) reply(ctx context.Context, req Request, onDelta func(string) e
 	}
 
 	// Grounded verification: keep only existing recipes that do NOT violate avoided ingredients.
-	cards := make([]catalog.RecipeSummary, 0, len(modelReply.ReferencedRecipeIDs))
-	seenCards := make(map[string]struct{}, len(modelReply.ReferencedRecipeIDs))
-	for _, id := range modelReply.ReferencedRecipeIDs {
+	var cardIDs []string
+	if focused == nil {
+		for _, rec := range taughtRecipes(idx, modelReply.ReplyText) {
+			// A cited recipe with this title is the one the model was given.
+			if slices.ContainsFunc(modelReply.ReferencedRecipeIDs, func(id string) bool {
+				cited := idx.ByID(id)
+				return cited != nil && catalog.TitleWords(cited.Title) == catalog.TitleWords(rec.Title)
+			}) {
+				continue
+			}
+			cardIDs = append(cardIDs, rec.ID)
+		}
+	}
+	cardIDs = append(cardIDs, modelReply.ReferencedRecipeIDs...)
+	cards := make([]catalog.RecipeSummary, 0, len(cardIDs))
+	seenCards := make(map[string]struct{}, len(cardIDs))
+	for _, id := range cardIDs {
 		if _, seen := seenCards[id]; seen {
 			continue
 		}

@@ -25,10 +25,17 @@ var (
 	// Trailing question or occasion: "… thì làm gì ngon", "… cho bữa tối", "… hôm nay".
 	chatTail = regexp.MustCompile(` (?:(?:thi )?(?:lam|nau|an|che bien) (?:duoc )?(?:mon )?(?:gi|sao)\b.*` +
 		`|cho (?:\d+|con|be|nguoi|bua|gia dinh|ca nha|toi nay|hom nay).*|(?:hom|toi|trua|sang) nay.*)$`)
-	// A negated question ("món không có tôm") must not search for the unwanted food.
-	negated = regexp.MustCompile(`\b(?:khong|chang|dung|tranh|kieng|di ung|tru|ngoai)\b`)
+	// Foods the user does not want ("món không có tôm") and complaints ("bị mặn") must not be searched for.
+	unwantedCues = []string{"dị ứng", "không có", "không ăn", "không dùng", "không thích", "không muốn", "không chứa",
+		"không được ăn", "đừng", "tránh", "kiêng", "ghét", "trừ", "ngoài", "bị"}
+	// "tiểu đường" must not find sugar recipes.
+	illness = regexp.MustCompile(`(?:đái tháo đường|tiểu đường|đường huyết|dai thao duong|tieu duong|duong huyet)`)
+	// Greetings and thanks need no recipes unless they also ask for something.
+	smallTalk   = regexp.MustCompile(`^(?:(?:xin )?chao|hello|hi|alo|cam on|tam biet)\b`)
+	request     = regexp.MustCompile(`\b(?:gi|nau|an|mon|lam)\b`)
+	unwantedEnd = map[string]bool{"thi": true, "nen": true, "nau": true, "lam": true, "goi": true, "giup": true, "xin": true, "nhung": true, "hom": true, "toi": true}
 	// Words that name no food: "muốn ăn gì đó ngon" is an open question.
-	openWords = regexp.MustCompile(`^(?:(?:gi|nao|do|day|mon|ngon|nhanh|gon|le|de|don|gian|re|la|mieng|nhe|bung|no|com|bua|toi|trua|sang|chieu|nay|hom|duoc|muon|them|thich|can|co|tui|minh|em)(?: |$))+$`)
+	openWords = regexp.MustCompile(`^(?:(?:gi|nao|do|day|thi|goi|y|mon|ngon|nhanh|gon|le|de|don|gian|re|la|mieng|nhe|bung|no|com|bua|toi|trua|sang|chieu|nay|hom|duoc|muon|them|thich|can|co|tui|minh|em)(?: |$))+$`)
 	// Openings that no dish name starts with.
 	wishStart = regexp.MustCompile(`^(?:muon|them|thich|can|co|dinh|tinh|an) `)
 	// Questions that are about what is in the fridge.
@@ -46,11 +53,81 @@ type foodQuery struct {
 
 func foldTokens(tokens []string) string { return textnorm.Normalize(strings.Join(tokens, " ")) }
 
-func parseFoodQuery(msg string) foodQuery {
-	tokens := strings.Fields(catalog.TitleWords(msg))
-	if negated.MatchString(foldTokens(tokens[:len(tokens)-len(strings.Fields(titleSuffix.FindString(foldTokens(tokens))))])) {
-		return foodQuery{}
+// wantedWords returns the words of msg without the foods the user wants to avoid.
+// Accents are compared when the message has them: "tự dưng" is not "đừng".
+func wantedWords(msg string) []string {
+	tokens := strings.Fields(illness.ReplaceAllString(catalog.TitleWords(msg), " "))
+	plain := foldTokens(tokens) == strings.Join(tokens, " ")
+	var out []string
+	for i := 0; i < len(tokens); {
+		end := i
+		for _, cue := range unwantedCues {
+			if plain {
+				if cue == "đừng" || cue == "bị" { // also "dùng" and "bí" without accents
+					continue
+				}
+				cue = textnorm.Normalize(cue)
+			}
+			if words := strings.Fields(cue); i+len(words) < len(tokens) && strings.Join(tokens[i:i+len(words)], " ") == cue {
+				end = i + len(words)
+				break
+			}
+		}
+		if end == i {
+			out = append(out, tokens[i])
+			i++
+			continue
+		}
+		for i = end; i < len(tokens) && !unwantedEnd[textnorm.Normalize(tokens[i])]; i++ {
+		}
 	}
+	return out
+}
+
+// foodPhrases finds ingredient names anywhere in the message, for wordings parseFoodQuery does
+// not know. Each food is followed by up to two more words first ("mực xào", then "mực").
+func foodPhrases(tokens []string, ingredients map[string]catalog.Ingredient) []string {
+	const longest = 4
+	plain := foldTokens(tokens) == strings.Join(tokens, " ")
+	spans := make(map[string]bool)
+	for i := range tokens {
+		for n := 1; n <= longest && i+n <= len(tokens); n++ {
+			if span := tokens[i : i+n]; !openWords.MatchString(foldTokens(span)) {
+				spans[strings.Join(span, " ")] = false
+			}
+		}
+	}
+	mark := func(name string) {
+		name = textnorm.NormalizePreservingAccents(name)
+		if plain {
+			name = textnorm.Normalize(name)
+		}
+		if _, asked := spans[name]; asked {
+			spans[name] = true
+		}
+	}
+	for _, ing := range ingredients {
+		mark(ing.Name)
+		for _, alias := range ing.Aliases {
+			mark(alias)
+		}
+	}
+	var out []string
+	for n := longest; n > 0; n-- { // longer names are more specific
+		for i := 0; i+n <= len(tokens); i++ {
+			if !spans[strings.Join(tokens[i:i+n], " ")] {
+				continue
+			}
+			for end := min(i+n+2, len(tokens)); end >= i+n; end-- {
+				out = append(out, strings.Join(tokens[i:end], " "))
+			}
+		}
+	}
+	return out
+}
+
+func parseFoodQuery(msg string) foodQuery {
+	tokens := wantedWords(msg)
 	named := namedRequest.MatchString(foldTokens(tokens))
 	for n := -1; n != len(tokens); {
 		n = len(tokens)
@@ -116,11 +193,22 @@ func regionalVariant(phrase string) string {
 
 // searchCandidates finds catalog recipes close to a question that matched no exact title.
 // Recipes that contain an avoided ingredient are never returned. usePantry reports whether
-// pantry suggestions still suit the question when nothing was found.
-func (s *Service) searchCandidates(ctx context.Context, idx *catalog.RecipeIndex, req Request, servings int) (matches []recommendation.RecipeMatch, usePantry bool, err error) {
+// pantry suggestions still suit the question when nothing was found: only when it names no food.
+func (s *Service) searchCandidates(ctx context.Context, idx *catalog.RecipeIndex, ingredients map[string]catalog.Ingredient, req Request, servings int) (matches []recommendation.RecipeMatch, usePantry bool, err error) {
 	food := parseFoodQuery(req.Message)
-	usePantry = !food.named || pantryQuestion.MatchString(textnorm.Normalize(req.Message))
-	for _, phrase := range food.phrases() {
+	if matches, err = s.searchPhrases(ctx, idx, food.phrases(), req, servings); err != nil || len(matches) > 0 {
+		return matches, false, err
+	}
+	foods := foodPhrases(wantedWords(req.Message), ingredients)
+	matches, err = s.searchPhrases(ctx, idx, foods[:min(len(foods), maxSearchWords)], req, servings)
+	q := textnorm.Normalize(req.Message)
+	usePantry = len(foods) == 0 && !food.named && (!smallTalk.MatchString(q) || request.MatchString(q)) || pantryQuestion.MatchString(q)
+	return matches, usePantry, err
+}
+
+// searchPhrases returns the recipes for the first phrase that finds any.
+func (s *Service) searchPhrases(ctx context.Context, idx *catalog.RecipeIndex, phrases []string, req Request, servings int) ([]recommendation.RecipeMatch, error) {
+	for _, phrase := range phrases {
 		var items []catalog.RecipeSummary
 		for _, query := range []string{phrase, regionalVariant(phrase)} {
 			if query == "" {
@@ -128,16 +216,15 @@ func (s *Service) searchCandidates(ctx context.Context, idx *catalog.RecipeIndex
 			}
 			page, err := s.store.ListRecipes(ctx, catalog.RecipeFilter{Query: query, PageSize: searchPageSize})
 			if err != nil {
-				return nil, false, err
+				return nil, err
 			}
 			items = append(items, page.Items...)
 		}
 		if len(items) > 0 {
-			matches, err = s.evaluateCandidates(ctx, idx, items, req, servings)
-			return matches, usePantry, err
+			return s.evaluateCandidates(ctx, idx, items, req, servings)
 		}
 	}
-	return nil, usePantry, nil
+	return nil, nil
 }
 
 func (s *Service) evaluateCandidates(ctx context.Context, idx *catalog.RecipeIndex, items []catalog.RecipeSummary, req Request, servings int) ([]recommendation.RecipeMatch, error) {
