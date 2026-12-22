@@ -115,6 +115,29 @@ Khi đổi model, kiểm tra `QWEN_MODEL` trong shell và `.env.production`. Gi�
 > - Nếu `POSTGRES_PASSWORD` chứa ký tự `$`, hãy escape thành `$$` trong file `.env.production` để Docker Compose không hiểu nhầm là biến nội suy.
 > - Với Chế độ C (`DATABASE_URL`), hãy URL-encode các ký tự đặc biệt trong phần password của URI.
 
+### C. Cấu hình dinh dưỡng (Nutrition MVP)
+
+| Biến | Mặc định | Ý nghĩa |
+|---|---|---|
+| `NUTRITION_MVP_ENABLED` | `false` | Bật tính năng dinh dưỡng ở trang chi tiết món và Bếp AI. Khi `false`, dinh dưỡng không hiển thị. |
+| `NUTRITION_MVP_ALLOW_CANDIDATES` | `false` | Cho phép hiển thị số liệu từ hồ sơ chưa xác minh. Số liệu này luôn kèm nhãn "Ước tính – chưa xác minh". |
+| `NUTRITION_MVP_BUNDLE_FILE` | rỗng | Đường dẫn file bundle **bên trong container**. Bật tính năng mà thiếu biến này thì dinh dưỡng bị ẩn. |
+
+**Quy tắc bundle:**
+- Bundle là file JSON chỉ đọc, gắn từ bên ngoài image (bind mount `read_only`). Không đưa bundle vào image và không commit bundle vào repo. Đổi bundle không cần build lại image.
+- Mỗi phiên bản image chỉ đọc đúng một schema: bản hiện tại chỉ đọc `macro-bundle/v3`; bản cũ chỉ đọc `macro-bundle/v2`. Mỗi image phải đi cùng đúng bundle của nó.
+- Nếu không nạp được bundle (sai schema, sai checksum, thiếu file), API vẫn khởi động. Log ghi mức `ERROR` kèm đường dẫn và nguyên nhân (`nutrition MVP bundle failed to load`). Trang chi tiết và Bếp AI trả `insufficient_data`, không hiển thị số liệu.
+
+**Thứ tự đổi bundle:**
+1. Đặt file bundle đúng schema của bản image sắp chạy lên host, ngoài thư mục repo. Kiểm tra checksum trước khi dùng.
+2. Nếu đổi cả image lẫn bundle, đặt file bundle trên host trước, rồi mới chạy image mới.
+3. Nếu đổi tên hoặc đường dẫn file, sửa đường mount và `NUTRITION_MVP_BUNDLE_FILE`, sau đó chạy `up -d api` với cùng tệp Compose và `--env-file` đã dùng khi triển khai.
+4. Kiểm tra `/readyz` trả 200, mở thử một món có dinh dưỡng, và xem log không có dòng `nutrition MVP bundle failed to load`.
+
+**Cách quay lại:**
+- Cách nhanh nhất: đặt `NUTRITION_MVP_ENABLED=false` rồi chạy `up -d api`. Dinh dưỡng sẽ ẩn, API vẫn chạy.
+- Quay về image cũ thì đặt lại bundle cũ tương ứng (v2 với image cũ) trước khi khởi động lại. Không ghép image mới với bundle v2 hoặc image cũ với bundle v3.
+
 ---
 
 ## 5. Chạy Development bằng Docker (Chế độ A)

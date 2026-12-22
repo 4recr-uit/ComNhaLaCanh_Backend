@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"compress/gzip"
+	"context"
 	"encoding/json"
 	"io"
 	"log/slog"
@@ -13,7 +14,9 @@ import (
 	"testing"
 
 	"comnhalacanh-backend/internal/catalog"
+	"comnhalacanh-backend/internal/chat"
 	"comnhalacanh-backend/internal/nutrition"
+	"comnhalacanh-backend/internal/recommendation"
 )
 
 func TestGetRecipeMacroMVPIntegration(t *testing.T) {
@@ -123,6 +126,27 @@ func TestGetRecipeMacroMVPIntegration(t *testing.T) {
 	almond := fetch("/v1/recipes/rec-de1c200aed4d")
 	if len(almond.Nutrition.IncludedOptionalItems) == 0 {
 		t.Fatalf("expected optional honey included on rec-de1c200aed4d, got %+v", almond.Nutrition)
+	}
+
+	// Verify chat service returns the exact same nutrition numbers as GetRecipe.
+	chatSvc := chat.NewService(store, recommendation.NewEngine(store), chat.NewLocalGroundedClient())
+	chatSvc.SetNutrition(bundle, nutrition.MVPFlags{Enabled: true, AllowCandidates: true})
+	chatResp, err := chatSvc.Reply(context.Background(), chat.Request{
+		TurnID:   "parity-1",
+		Message:  "Món này bao nhiêu calo?",
+		RecipeID: "rec-05aa459a9293",
+		Servings: 2,
+	})
+	if err != nil {
+		t.Fatalf("chat.Reply: %v", err)
+	}
+	if chatResp.Nutrition == nil || chatResp.Nutrition.Total == nil || chatResp.Nutrition.PerServing == nil {
+		t.Fatalf("chat response missing nutrition: %+v", chatResp)
+	}
+	if *chatResp.Nutrition.Total != *d2.Nutrition.Total || *chatResp.Nutrition.PerServing != *d2.Nutrition.PerServing {
+		t.Fatalf("chat vs GetRecipe mismatch: chat=%+v/%+v detail=%+v/%+v",
+			chatResp.Nutrition.Total, chatResp.Nutrition.PerServing,
+			d2.Nutrition.Total, d2.Nutrition.PerServing)
 	}
 
 	// Flags OFF must NOT return unverified candidate data.
