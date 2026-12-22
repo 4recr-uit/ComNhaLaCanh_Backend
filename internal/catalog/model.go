@@ -53,6 +53,9 @@ type Ingredient struct {
 	SupportedUnits   []string          `json:"supportedUnits"`
 	UnitConversions  []UnitConversion  `json:"unitConversions"`
 	NutritionProfile *NutritionProfile `json:"nutritionProfile,omitempty"`
+	// Staple and MatchKey are derived on read by enrichIngredient, never persisted.
+	Staple   bool   `json:"-"`
+	MatchKey string `json:"-"`
 }
 
 // ConversionMap returns unit -> gramsPerUnit for this ingredient.

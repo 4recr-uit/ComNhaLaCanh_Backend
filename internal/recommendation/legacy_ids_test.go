@@ -218,3 +218,29 @@ func TestLegacyIDsExistInRealCatalog(t *testing.T) {
 		}
 	}
 }
+
+type lookupCountingStore struct {
+	*catalog.MemoryStore
+	lookups int
+}
+
+func (s *lookupCountingStore) GetIngredientsByIDs(ctx context.Context, ids []string) (map[string]catalog.Ingredient, error) {
+	s.lookups++
+	return s.MemoryStore.GetIngredientsByIDs(ctx, ids)
+}
+
+func TestLegacyPantryNeedsNoExtraIngredientLookup(t *testing.T) {
+	_, memory := syntheticCatalog(t, []catalog.Recipe{thitKhoTrung()})
+	store := &lookupCountingStore{MemoryStore: memory}
+	engine := NewEngine(store)
+	lookups := func(id string) int {
+		store.lookups = 0
+		if _, err := engine.Recommend(context.Background(), Request{Servings: 2, Pantry: []PantryItem{{IngredientID: id}}}); err != nil {
+			t.Fatalf("Recommend(%s): %v", id, err)
+		}
+		return store.lookups
+	}
+	if legacy, canonical := lookups("thit-ba-chi"), lookups(canonPork); legacy != canonical {
+		t.Fatalf("legacy slug caused %d ingredient lookups, canonical ID %d", legacy, canonical)
+	}
+}

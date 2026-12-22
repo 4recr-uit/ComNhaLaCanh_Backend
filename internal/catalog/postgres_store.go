@@ -308,7 +308,7 @@ func (s *PostgresStore) SearchIngredients(ctx context.Context, query string, lim
 		return nil, err
 	}
 	for i := range matched {
-		matched[i] = withDerivedAvoidTags(matched[i])
+		matched[i] = enrichIngredient(matched[i])
 	}
 	return matched, nil
 }
@@ -386,7 +386,7 @@ func (s *PostgresStore) GetIngredientsByIDs(ctx context.Context, ids []string) (
 
 	out := make(map[string]Ingredient, len(list))
 	for _, ing := range list {
-		out[ing.ID] = withDerivedAvoidTags(ing)
+		out[ing.ID] = enrichIngredient(ing)
 	}
 	return out, nil
 }

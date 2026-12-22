@@ -1054,8 +1054,8 @@ components:
           enum: [cook_now, need_check, need_more]
         servings: { type: integer }
         reason: { type: string }
-        matchedMainCount: { type: integer }
-        totalMainCount: { type: integer }
+        matchedMainCount: { type: integer, description: "Distinct core (non-staple main) ingredients present in the pantry at any quantity." }
+        totalMainCount: { type: integer, description: "Distinct core (non-staple main) ingredients the recipe needs." }
         missingItems:
           type: array
           items:
