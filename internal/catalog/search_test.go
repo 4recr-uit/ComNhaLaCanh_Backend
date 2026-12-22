@@ -533,21 +533,21 @@ func TestSubsetWithoutBraisedDishExcludesDryAndBitterMelon(t *testing.T) {
 		}
 	}
 
-	// Valid contextual relaxed matches must still work.
+	// Valid contextual phrase matches must still work on the non-braised subset.
 	boKho, err := store.ListRecipes(ctx, RecipeFilter{Query: "thit bo kho", Scope: SearchScopeAuto, PageSize: 20})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if boKho.MatchStage != SearchStageRelaxedTitle || boKho.Total != 1 || boKho.Items[0].ID != "thit-bo-kho" {
-		t.Fatalf("expected thit-bo-kho via relaxed_title, got %+v", boKho)
+	if boKho.MatchStage != SearchStageStrictTitle || boKho.Total != 1 || boKho.Items[0].ID != "thit-bo-kho" {
+		t.Fatalf("expected thit-bo-kho via strict_title, got %+v", boKho)
 	}
 	for _, q := range []string{"canh kho qua", "kho qua"} {
 		kq, err := store.ListRecipes(ctx, RecipeFilter{Query: q, Scope: SearchScopeAuto, PageSize: 20})
 		if err != nil {
 			t.Fatal(err)
 		}
-		if kq.MatchStage != SearchStageRelaxedTitle || kq.Total != 1 || kq.Items[0].ID != "canh-kho-qua" {
-			t.Fatalf("q=%q expected canh-kho-qua via relaxed_title, got %+v", q, kq)
+		if kq.MatchStage != SearchStageStrictTitle || kq.Total != 1 || kq.Items[0].ID != "canh-kho-qua" {
+			t.Fatalf("q=%q expected canh-kho-qua via strict_title, got %+v", q, kq)
 		}
 	}
 }
@@ -734,13 +734,20 @@ func TestSearchGlobalFallbackPartition42AndDifferential(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if pStrict.MatchStage != SearchStageStrictTitle || pRelaxed.MatchStage != SearchStageRelaxedTitle {
-		t.Fatalf("expected strict_title vs relaxed_title for 'thit bo kho', got %q vs %q", pStrict.MatchStage, pRelaxed.MatchStage)
+	if pStrict.MatchStage != SearchStageStrictTitle || pRelaxed.MatchStage != SearchStageStrictTitle {
+		t.Fatalf("expected both chunks in strict_title for 'thit bo kho', got %q vs %q", pStrict.MatchStage, pRelaxed.MatchStage)
+	}
+	pBoth, err := validStore.ListRecipes(ctx, RecipeFilter{Query: "thit bo kho", Scope: SearchScopeAuto, IDs: []string{"thit-bo-kho-braised", "thit-bo-kho"}, PageSize: 50})
+	if err != nil {
+		t.Fatal(err)
 	}
 	for _, order := range [][]RecipePage{{pStrict, pRelaxed}, {pRelaxed, pStrict}} {
 		gotIDs, gotScope, gotStage := mergeChunkPages(order)
-		if gotScope != SearchScopeTitle || gotStage != SearchStageStrictTitle || len(gotIDs) != 1 || gotIDs[0] != "thit-bo-kho-braised" {
-			t.Fatalf("valid relaxed priority mismatch: got=%v (%q/%q)", gotIDs, gotScope, gotStage)
+		if gotScope != SearchScopeTitle || gotStage != SearchStageStrictTitle || len(gotIDs) != 2 || gotIDs[0] != "thit-bo-kho-braised" || gotIDs[1] != "thit-bo-kho" {
+			t.Fatalf("strong phrase merge mismatch: got=%v (%q/%q) want=[thit-bo-kho-braised thit-bo-kho]", gotIDs, gotScope, gotStage)
+		}
+		if wantIDs := idsOf(pBoth); len(gotIDs) != len(wantIDs) || gotIDs[0] != wantIDs[0] || gotIDs[1] != wantIDs[1] {
+			t.Fatalf("chunk merge != full query: got=%v want=%v", gotIDs, wantIDs)
 		}
 	}
 

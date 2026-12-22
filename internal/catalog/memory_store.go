@@ -282,17 +282,19 @@ func matchCandidates(
 	candidates []Recipe,
 	docFor func(id string) SearchDocument,
 ) ([]rankedRecipe, string, string) {
-	if res, matchedScope := matchCandidatesWithCtx(queryTokens, scope, candidates, docFor, wrapMatchFn(textnorm.MatchSearchToken)); len(res) > 0 {
+	// Evaluate strict tokens and high-confidence position/phrase-contextual matches
+	// together so a single unordered strict match (e.g. "Gà kho lá chanh" for
+	// "kho ga la chanh", or "Vịt kho khổ qua" for "kho qua") cannot hide a stronger
+	// phrase match ("Khô gà lá chanh", "Khổ qua hầm chay") in either single-set or
+	// chunked ID searches.
+	if res, matchedScope := matchCandidatesWithCtx(queryTokens, scope, candidates, docFor, textnorm.MatchStrongPhraseToken); len(res) > 0 {
 		stage := SearchStageStrictTitle
 		if matchedScope == SearchScopeIngredient {
 			stage = SearchStageStrictIngredient
 		}
 		return res, matchedScope, stage
 	}
-	// Level 2 fallback: only for completely unaccented queries that produced zero strict matches.
-	// Phrase- and position-aware context rules keep "kho" from matching "khô"/"khổ" in
-	// unrelated queries like "thit kho" or "bo kho", while supporting "kho qua",
-	// "kho ga la chanh", "kho muc nuong", and "thit bo kho".
+	// Level 2 fallback: only for completely unaccented queries that produced zero primary matches.
 	if !textnorm.HasAnyAccent(queryTokens) {
 		if res, matchedScope := matchCandidatesWithCtx(queryTokens, scope, candidates, docFor, textnorm.MatchSearchTokenRelaxedInPhraseContext); len(res) > 0 {
 			stage := SearchStageRelaxedTitle
