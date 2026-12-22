@@ -113,7 +113,7 @@ func (s *PostgresStore) snapshot(ctx context.Context) (*matchSnapshot, error) {
 			rows.Close()
 			return nil, err
 		}
-		snap.ingredients[i.ID] = i
+		snap.ingredients[i.ID] = withDerivedAvoidTags(i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
