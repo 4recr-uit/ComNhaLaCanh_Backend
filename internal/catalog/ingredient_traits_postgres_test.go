@@ -25,6 +25,8 @@ func TestPostgresIngredientTraitsParity(t *testing.T) {
 		catalog.Ingredient{ID: "test-trait-tieu", Name: "Tiêu", State: "raw", StateLabel: "Tươi", Category: "spices", DefaultUnit: "g", SupportedUnits: []string{"g"}},
 		catalog.Ingredient{ID: "test-trait-tieu-xay", Name: "Tiêu xay", State: "raw", StateLabel: "Xay", Category: "spices", DefaultUnit: "g", SupportedUnits: []string{"g"}},
 		catalog.Ingredient{ID: "test-trait-giam-bong", Name: "Giăm bông", State: "raw", StateLabel: "Tươi", Category: "seasonings", DefaultUnit: "g", SupportedUnits: []string{"g"}},
+		// Staple only through its category, so every read path has to load that column.
+		catalog.Ingredient{ID: "test-trait-dau-hao", Name: "Dầu hào", State: "raw", StateLabel: "Đóng chai", Category: "seasonings", DefaultUnit: "g", SupportedUnits: []string{"g"}},
 	)
 	if err = store.UpsertDataset(t.Context(), ds); err != nil {
 		t.Fatal(err)
@@ -38,6 +40,7 @@ func TestPostgresIngredientTraitsParity(t *testing.T) {
 		"test-trait-tieu":      {staple: false, key: "tiêu"},
 		"test-trait-tieu-xay":  {staple: false, key: "tiêu"},
 		"test-trait-giam-bong": {staple: false, key: "test-trait-giam-bong"},
+		"test-trait-dau-hao":   {staple: true, key: "test-trait-dau-hao"},
 	}
 	ids := make([]string, 0, len(want))
 	for id := range want {
