@@ -16,7 +16,7 @@ import (
 )
 
 // SupportedBundleSchemaVersion is the exact sidecar bundle schema supported by this loader.
-const SupportedBundleSchemaVersion = "macro-mvp-bundle/v2"
+const SupportedBundleSchemaVersion = "macro-bundle/v3"
 
 // UnverifiedCandidateLabel is the mandatory UI label for internal candidate estimates.
 const UnverifiedCandidateLabel = "Ước tính – chưa xác minh"
@@ -27,6 +27,7 @@ const (
 	InputTotalsLabelPartial  = "Tổng các nguyên liệu đã tính"
 	InputTotalsLabelNoData   = "Chưa đủ dữ liệu nguyên liệu"
 	InputTotalsDisclaimer    = "Các giá trị chỉ là ước tính từ nguyên liệu trước khi nấu. Dinh dưỡng thực tế của món ăn có thể khác do cách chế biến và lượng nguyên liệu sử dụng."
+	AvailableCarbAssumption  = "Một số nguyên liệu dùng carb không gồm chất xơ (available carbohydrate) nên tổng carb có thể thấp hơn."
 )
 
 // MVPFlags controls the nutrition MVP rollout. Enabled defaults to false in production.
@@ -35,107 +36,53 @@ type MVPFlags struct {
 	AllowCandidates bool
 }
 
-// BundleProfile represents a single provenance-tracked nutrient profile from macro-run014.
+// BundleProfile represents a single default nutrient profile from FINAL (one per app_id).
 type BundleProfile struct {
-	AppID               string   `json:"appId"`
-	IngredientID        string   `json:"ingredientId"`
-	NameVI              string   `json:"nameVi"`
-	Batch               string   `json:"batch"`
-	InferredState       string   `json:"inferredState"`
-	FoodState           string   `json:"foodState"`
-	SourceCode          string   `json:"sourceCode"`
-	SourceName          string   `json:"sourceName"`
-	SourceVersion       string   `json:"sourceVersion"`
-	Basis               string   `json:"basis"`
-	EdiblePortionFactor *float64 `json:"ediblePortionFactor"`
-	KcalPer100g         *float64 `json:"kcalPer100g"`
-	ProteinGPer100g     *float64 `json:"proteinGPer100g"`
-	CarbsGPer100g       *float64 `json:"carbsGPer100g"`
-	FatGPer100g         *float64 `json:"fatGPer100g"`
-	VerificationStatus  string   `json:"verificationStatus"`
-	ReviewRequired      bool     `json:"reviewRequired"`
-	IsBlocked           bool     `json:"isBlocked"`
-	Risks               []string `json:"risks"`
-}
-
-// BundleConversion represents an ingredient- and state-specific unit-to-gram conversion.
-type BundleConversion struct {
-	AppID                string   `json:"appId"`
-	IngredientKey        string   `json:"ingredientKey"`
-	Unit                 string   `json:"unit"`
-	InferredState        string   `json:"inferredState"`
-	FoodState            string   `json:"foodState"`
-	GramsPerUnit         float64  `json:"gramsPerUnit"`
-	Source               string   `json:"source"`
-	SourceName           string   `json:"sourceName"`
-	SourceVersion        string   `json:"sourceVersion"`
-	SourceCode           string   `json:"sourceCode"`
-	WeightBasis          string   `json:"weightBasis"`
-	Batch                string   `json:"batch"`
-	VerificationStatus   string   `json:"verificationStatus"`
-	IsBlocked            bool     `json:"isBlocked"`
-	BlockReason          string   `json:"blockReason"`
-	ReconciliationStatus string   `json:"reconciliationStatus"`
-	Risks                []string `json:"risks"`
-}
-
-// LineStateEntry holds a verified per-line inferred_state record from C500/lines.jsonl.
-type LineStateEntry struct {
-	RecipeID      string   `json:"r"`
-	LineOrder     int      `json:"o"`
-	AppID         string   `json:"a"`
-	Quantity      *float64 `json:"q,omitempty"`
-	Unit          string   `json:"u"`
-	Role          string   `json:"rl"`
-	InferredState string   `json:"s"`
-	ContentHash   string   `json:"h"`
-}
-
-// LineException marks a specific recipe ingredient line with an unresolved risk or exclusion.
-type LineException struct {
-	Action string `json:"action"`
-	Reason string `json:"reason"`
-}
-
-// RecipeRisk marks a recipe whose nutrition must stay hidden pending human review.
-type RecipeRisk struct {
-	Conclusion    string   `json:"conclusion"`
-	RiskFlags     []string `json:"riskFlags"`
-	Reason        string   `json:"reason"`
-	ShortEvidence string   `json:"shortEvidence,omitempty"`
-	ReviewOrigin  string   `json:"reviewOrigin,omitempty"`
-	RecipeHash    string   `json:"recipeHash,omitempty"`
-}
-
-// StepReviewRecord captures hash-pinned cooking-step review evidence.
-type StepReviewRecord struct {
-	RecipeID           string   `json:"recipeId"`
-	Title              string   `json:"title"`
-	RecipeHash         string   `json:"recipeHash"`
-	Decision           string   `json:"decision"`
+	AppID              string   `json:"appId"`
+	NameVI             string   `json:"nameVi"`
+	KcalPer100g        *float64 `json:"kcalPer100g"`
+	ProteinGPer100g    *float64 `json:"proteinGPer100g"`
+	CarbsGPer100g      *float64 `json:"carbsGPer100g"`
+	FatGPer100g        *float64 `json:"fatGPer100g"`
+	Source             string   `json:"source"`
+	SourceVersion      string   `json:"sourceVersion"`
+	FoodCode           string   `json:"foodCode"`
+	MatchType          string   `json:"matchType"`
+	LicenseScope       string   `json:"licenseScope"`
+	CarbType           string   `json:"carbType"`
+	Basis              string   `json:"basis"`
 	VerificationStatus string   `json:"verificationStatus"`
-	RiskFlags          []string `json:"riskFlags"`
-	ShortEvidence      string   `json:"shortEvidence"`
-	Reason             string   `json:"reason"`
+}
+
+// BundleConversion represents an ingredient-specific unit-to-gram conversion with its own source.
+type BundleConversion struct {
+	AppID                string  `json:"appId"`
+	Unit                 string  `json:"unit"`
+	GramsPerUnit         float64 `json:"gramsPerUnit"`
+	Source               string  `json:"source"`
+	SourceName           string  `json:"sourceName"`
+	SourceVersion        string  `json:"sourceVersion"`
+	SourceCode           string  `json:"sourceCode"`
+	WeightBasis          string  `json:"weightBasis"`
+	ReconciliationStatus string  `json:"reconciliationStatus"`
+	VerificationStatus   string  `json:"verificationStatus"`
+}
+
+// LineException marks a specific recipe ingredient line excluded from calculation.
+type LineException struct {
+	Action      string `json:"action"`
+	Reason      string `json:"reason"`
+	ContentHash string `json:"contentHash"`
 }
 
 // BundleStats captures expected counts for integrity validation.
 type BundleStats struct {
-	ScopeAppIDs            int `json:"scopeAppIds"`
-	TotalProfiles          int `json:"totalProfiles"`
-	ReviewRequiredProfiles int `json:"reviewRequiredProfiles"`
-	VerifiedProfiles       int `json:"verifiedProfiles"`
-	TotalConversions       int `json:"totalConversions"`
-	BlockedConversions     int `json:"blockedConversions"`
-	PendingConversions     int `json:"pendingConversions"`
-	VerifiedConversions    int `json:"verifiedConversions"`
-	LineExceptions         int `json:"lineExceptions"`
-	RecipeRisks            int `json:"recipeRisks"`
-	StepReviewCandidates   int `json:"stepReviewCandidates"`
-	TotalSeedLines         int `json:"totalSeedLines"`
-	InScopeLineStates      int `json:"inScopeLineStates"`
-	OutOfScopeLines        int `json:"outOfScopeLines"`
-	C500Mismatches         int `json:"c500Mismatches"`
+	TotalProfiles              int `json:"totalProfiles"`
+	TotalConversions           int `json:"totalConversions"`
+	LineExceptions             int `json:"lineExceptions"`
+	V2LineExceptionsKept       int `json:"v2LineExceptionsKept"`
+	CookedInputExceptionsAdded int `json:"cookedInputExceptionsAdded"`
+	TotalSources               int `json:"totalSources"`
 }
 
 // BundleIntegrity captures schema and digest metadata for the sidecar file.
@@ -145,46 +92,77 @@ type BundleIntegrity struct {
 	PayloadSHA256 string `json:"payloadSha256"`
 }
 
-// MVPBundle holds read-only macro-run014 P0/P1 overlay data without altering recipes.
-type MVPBundle struct {
-	SchemaVersion      string                      `json:"schemaVersion"`
-	Scope              string                      `json:"scope"`
-	VerificationStatus string                      `json:"verificationStatus"`
-	DisplayLabel       string                      `json:"displayLabel"`
-	Stats              BundleStats                 `json:"stats"`
-	Integrity          BundleIntegrity             `json:"integrity"`
-	Profiles           []BundleProfile             `json:"profiles"`
-	Conversions        []BundleConversion          `json:"conversions"`
-	LineExceptions     map[string]LineException    `json:"lineExceptions"`
-	LineStates         map[string]LineStateEntry   `json:"lineStates"`
-	RecipeRisks        map[string]RecipeRisk       `json:"recipeRisks"`
-	StepReviewRecords  map[string]StepReviewRecord `json:"stepReviewRecords"`
-
-	profilesByIDState map[profileKey]BundleProfile
-	convsByIDUnit     map[convKey]BundleConversion
+type bundleEnvelope struct {
+	Integrity BundleIntegrity `json:"integrity"`
+	Payload   json.RawMessage `json:"payload"`
 }
 
-type profileKey struct {
-	appID string
-	state string
+// MVPBundle holds read-only macro-bundle/v3 overlay data without altering recipes.
+type MVPBundle struct {
+	SchemaVersion      string                   `json:"schemaVersion"`
+	VerificationStatus string                   `json:"verificationStatus"`
+	DisplayLabel       string                   `json:"displayLabel"`
+	Stats              BundleStats              `json:"stats"`
+	Integrity          BundleIntegrity          `json:"-"`
+	SourceCredits      map[string]string        `json:"sourceCredits"`
+	Profiles           []BundleProfile          `json:"profiles"`
+	Conversions        []BundleConversion       `json:"conversions"`
+	LineExceptions     map[string]LineException `json:"lineExceptions"`
+
+	profilesByID  map[string]BundleProfile
+	convsByIDUnit map[convKey]BundleConversion
 }
 
 type convKey struct {
 	appID string
 	unit  string
-	state string
 }
 
-// LoadMVPBundle reads, validates version/integrity, and indexes a sidecar mvp_nutrition_bundle.json file.
+var volumeUnitPriority = []string{"ml", "thia-canh", "thia-ca-phe", "l"}
+
+var volumeUnitToML = map[string]float64{
+	"ml":          1.0,
+	"thia-ca-phe": 5.0,
+	"thia-canh":   15.0,
+	"l":           1000.0,
+}
+
+// LoadMVPBundle reads, verifies the SHA-256 digest over the exact payload bytes,
+// validates schema/counts/profiles/conversions, and indexes a macro-bundle/v3 file.
 func LoadMVPBundle(path string) (*MVPBundle, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, fmt.Errorf("read nutrition MVP bundle: %w", err)
 	}
-	var bundle MVPBundle
-	if err := json.Unmarshal(data, &bundle); err != nil {
-		return nil, fmt.Errorf("parse nutrition MVP bundle: %w", err)
+	return ParseMVPBundle(data)
+}
+
+// ParseMVPBundle parses and validates raw macro-bundle/v3 JSON bytes.
+func ParseMVPBundle(data []byte) (*MVPBundle, error) {
+	var env bundleEnvelope
+	if err := json.Unmarshal(data, &env); err != nil {
+		return nil, fmt.Errorf("parse nutrition MVP bundle envelope: %w", err)
 	}
+	if len(env.Payload) == 0 {
+		return nil, fmt.Errorf("nutrition MVP bundle missing payload")
+	}
+	if env.Integrity.SchemaVersion != SupportedBundleSchemaVersion {
+		return nil, fmt.Errorf("bundle integrity schemaVersion mismatch: %q (expected %q)", env.Integrity.SchemaVersion, SupportedBundleSchemaVersion)
+	}
+	if env.Integrity.Algorithm != "sha256" || len(env.Integrity.PayloadSHA256) != 64 || !isLowerHex(env.Integrity.PayloadSHA256) {
+		return nil, fmt.Errorf("bundle integrity digest missing or invalid (alg=%q len=%d)", env.Integrity.Algorithm, len(env.Integrity.PayloadSHA256))
+	}
+	sum := sha256.Sum256(env.Payload)
+	actualDigest := hex.EncodeToString(sum[:])
+	if actualDigest != env.Integrity.PayloadSHA256 {
+		return nil, fmt.Errorf("bundle payload sha256 mismatch: expected=%s actual=%s", env.Integrity.PayloadSHA256, actualDigest)
+	}
+
+	var bundle MVPBundle
+	if err := json.Unmarshal(env.Payload, &bundle); err != nil {
+		return nil, fmt.Errorf("parse nutrition MVP bundle payload: %w", err)
+	}
+	bundle.Integrity = env.Integrity
 	if err := bundle.Validate(); err != nil {
 		return nil, err
 	}
@@ -192,7 +170,8 @@ func LoadMVPBundle(path string) (*MVPBundle, error) {
 	return &bundle, nil
 }
 
-// Validate checks bundle schema version, integrity metadata, and count consistency.
+// Validate checks bundle schema version, integrity metadata, count consistency,
+// unique app_ids, basis, finite non-negative macros, allowed sources, and conversions.
 func (b *MVPBundle) Validate() error {
 	if b.SchemaVersion != SupportedBundleSchemaVersion {
 		return fmt.Errorf("unsupported nutrition MVP bundle schemaVersion %q (expected %q)", b.SchemaVersion, SupportedBundleSchemaVersion)
@@ -212,66 +191,91 @@ func (b *MVPBundle) Validate() error {
 	if b.Stats.LineExceptions != len(b.LineExceptions) {
 		return fmt.Errorf("bundle lineExceptions count mismatch: stats=%d actual=%d", b.Stats.LineExceptions, len(b.LineExceptions))
 	}
-	if b.Stats.InScopeLineStates != len(b.LineStates) {
-		return fmt.Errorf("bundle lineStates count mismatch: stats=%d actual=%d", b.Stats.InScopeLineStates, len(b.LineStates))
+
+	seenProfiles := make(map[string]struct{}, len(b.Profiles))
+	for i, p := range b.Profiles {
+		appID := strings.TrimSpace(p.AppID)
+		if appID == "" {
+			return fmt.Errorf("bundle profile[%d] missing appId", i)
+		}
+		if _, dup := seenProfiles[appID]; dup {
+			return fmt.Errorf("bundle duplicate profile appId %q", appID)
+		}
+		seenProfiles[appID] = struct{}{}
+
+		if !isAllowedSource(p.Source) {
+			return fmt.Errorf("bundle profile %q has disallowed source %q", appID, p.Source)
+		}
+		if strings.TrimSpace(p.SourceVersion) == "" || strings.TrimSpace(p.FoodCode) == "" {
+			return fmt.Errorf("bundle profile %q missing sourceVersion or foodCode", appID)
+		}
+		if strings.TrimSpace(p.Basis) != "per_100g_edible" {
+			return fmt.Errorf("bundle profile %q has invalid basis %q (expected per_100g_edible)", appID, p.Basis)
+		}
+		if !isValidMacroPtr(p.KcalPer100g) ||
+			!isValidMacroPtr(p.ProteinGPer100g) ||
+			!isValidMacroPtr(p.CarbsGPer100g) ||
+			!isValidMacroPtr(p.FatGPer100g) {
+			return fmt.Errorf("bundle profile %q has invalid macro values", appID)
+		}
 	}
-	if b.Stats.RecipeRisks != len(b.RecipeRisks) {
-		return fmt.Errorf("bundle recipeRisks count mismatch: stats=%d actual=%d", b.Stats.RecipeRisks, len(b.RecipeRisks))
+
+	seenConvs := make(map[convKey]struct{}, len(b.Conversions))
+	for i, c := range b.Conversions {
+		appID := strings.TrimSpace(c.AppID)
+		if appID == "" {
+			return fmt.Errorf("bundle conversion[%d] missing appId", i)
+		}
+		unit := normalizeConvUnit(c.Unit)
+		if unit == "" {
+			return fmt.Errorf("bundle conversion[%d] (%s) missing unit", i, appID)
+		}
+		key := convKey{appID: appID, unit: unit}
+		if _, dup := seenConvs[key]; dup {
+			return fmt.Errorf("bundle duplicate conversion (%s, %s)", appID, unit)
+		}
+		seenConvs[key] = struct{}{}
+
+		if c.GramsPerUnit <= 0 || math.IsNaN(c.GramsPerUnit) || math.IsInf(c.GramsPerUnit, 0) {
+			return fmt.Errorf("bundle conversion (%s, %s) invalid gramsPerUnit %v", appID, unit, c.GramsPerUnit)
+		}
+		if !isAllowedSource(c.SourceName) || strings.TrimSpace(c.SourceVersion) == "" || strings.TrimSpace(c.SourceCode) == "" {
+			return fmt.Errorf("bundle conversion (%s, %s) invalid source metadata %q/%q/%q", appID, unit, c.SourceName, c.SourceCode, c.SourceVersion)
+		}
+		if strings.ToLower(strings.TrimSpace(c.WeightBasis)) != "edible" {
+			return fmt.Errorf("bundle conversion (%s, %s) invalid weightBasis %q", appID, unit, c.WeightBasis)
+		}
+		recon := strings.ToLower(strings.TrimSpace(c.ReconciliationStatus))
+		if recon != "compatible" && recon != "reconciled_same_source" {
+			return fmt.Errorf("bundle conversion (%s, %s) invalid reconciliationStatus %q", appID, unit, c.ReconciliationStatus)
+		}
 	}
-	if b.Stats.C500Mismatches != 0 {
-		return fmt.Errorf("bundle contains %d C500 mismatches", b.Stats.C500Mismatches)
-	}
-	if b.LineStates == nil || len(b.LineStates) == 0 {
-		return fmt.Errorf("bundle missing lineStates sidecar")
-	}
+
 	return nil
 }
 
-// BuildIndexes builds strict exact-match lookup maps for eligible profiles and reconciled conversions.
+// BuildIndexes builds O(1) lookup maps for profiles by appId and conversions by (appId, unit).
 func (b *MVPBundle) BuildIndexes() {
-	b.profilesByIDState = make(map[profileKey]BundleProfile, len(b.Profiles)*2)
+	b.profilesByID = make(map[string]BundleProfile, len(b.Profiles))
 	for _, p := range b.Profiles {
-		if !isProfileEligible(p) {
-			continue
-		}
-		fs := normState(p.FoodState)
-		if p.AppID != "" && fs != "" {
-			b.profilesByIDState[profileKey{appID: p.AppID, state: fs}] = p
-		}
-		ins := normState(p.InferredState)
-		if p.AppID != "" && ins != "" && ins != fs {
-			if _, exists := b.profilesByIDState[profileKey{appID: p.AppID, state: ins}]; !exists {
-				b.profilesByIDState[profileKey{appID: p.AppID, state: ins}] = p
-			}
+		if appID := strings.TrimSpace(p.AppID); appID != "" {
+			b.profilesByID[appID] = p
 		}
 	}
 
-	b.convsByIDUnit = make(map[convKey]BundleConversion, len(b.Conversions)*2)
+	b.convsByIDUnit = make(map[convKey]BundleConversion, len(b.Conversions))
 	for _, c := range b.Conversions {
-		if !isConversionEligible(c) {
-			continue
-		}
-		unit, ok := units.NormalizeUnit(c.Unit)
-		if !ok {
-			unit = strings.ToLower(strings.TrimSpace(c.Unit))
-		}
-		fs := normState(c.FoodState)
-		ins := normState(c.InferredState)
-		b.convsByIDUnit[convKey{appID: c.AppID, unit: unit, state: fs}] = c
-		if ins != "" && ins != fs {
-			if _, exists := b.convsByIDUnit[convKey{appID: c.AppID, unit: unit, state: ins}]; !exists {
-				b.convsByIDUnit[convKey{appID: c.AppID, unit: unit, state: ins}] = c
-			}
+		appID := strings.TrimSpace(c.AppID)
+		unit := normalizeConvUnit(c.Unit)
+		if appID != "" && unit != "" {
+			b.convsByIDUnit[convKey{appID: appID, unit: unit}] = c
 		}
 	}
 }
 
-// CalculateWithFlags runs the macro-run014 pre-cook input-totals calculator reusing
-// units.ToGrams while enforcing feature flags, per-line state/hash validation,
-// strict provenance guards, and candidate labeling.
-// It sums all listed ingredient lines (including seasonings and optional items with
-// valid quantity and profile) at the moment they enter cooking, without using
-// recipeRisks, stepReviewRecords, or post-cooking loss/retention heuristics.
+// CalculateWithFlags runs the macro-bundle/v3 pre-cook input-totals calculator
+// using strict app_id lookup (no line state), line exception hash checks,
+// exact and volume-derived gram conversions, and candidate labeling.
 func (b *MVPBundle) CalculateWithFlags(
 	rec catalog.Recipe,
 	ingMap map[string]catalog.Ingredient,
@@ -297,27 +301,25 @@ func (b *MVPBundle) CalculateWithFlags(
 	}
 
 	var (
-		totalKcal        float64
-		totalProtein     float64
-		totalCarbs       float64
-		totalFat         float64
-		calcLines        int
-		totalLines       int
-		calcMainLines    int
-		totalMainLines   int
-		usedUnverified   bool
-		uncalculated     []string
-		includedOptional []string
-		sourceSet        = make(map[string]SourceAttribution)
-		assumptions      = []string{
+		totalKcal         float64
+		totalProtein      float64
+		totalCarbs        float64
+		totalFat          float64
+		calcLines         int
+		totalLines        int
+		calcMainLines     int
+		totalMainLines    int
+		usedUnverified    bool
+		usedAvailableCarb bool
+		uncalculated      []string
+		includedOptional  []string
+		sourceSet         = make(map[string]SourceAttribution)
+		assumptions       = []string{
 			InputTotalsDisclaimer,
 			"Tính từ lượng phần ăn được ghi trong công thức trước khi nấu; bao gồm gia vị và mục tùy chọn có đủ định lượng và hồ sơ.",
-			"Không sử dụng ước lượng hao hụt sau nấu, lượng dầu hấp thụ hay dữ liệu từ bước nấu; chỉ sử dụng hồ sơ khớp mã, trạng thái dòng, nguồn và đơn vị đã đối chiếu.",
 		}
 	)
 
-	// Iterate the original rec.Ingredients slice (including RoleOptional)
-	// so derived line IDs match PostgreSQL (recipeID-ing-{index 1-based}).
 	for idx, line := range rec.Ingredients {
 		totalLines++
 		if line.Role == catalog.RoleMain {
@@ -330,13 +332,18 @@ func (b *MVPBundle) CalculateWithFlags(
 			lineID = fmt.Sprintf("%s-ing-%d", rec.ID, lineOrder)
 		}
 
+		// 1. Line exception (check hash first; reject line either way).
 		if exc, hasExc := b.LineExceptions[lineID]; hasExc {
-			if remaining := filterPostCookExceptionReasons(exc.Reason); remaining != "" {
-				uncalculated = append(uncalculated, fmt.Sprintf("%s (rủi ro dòng: %s)", line.DisplayName, remaining))
+			expectedHash := computeLineContentHash(rec.ID, lineID, lineOrder, line.IngredientID, line.Quantity, line.Unit, string(line.Role))
+			if exc.ContentHash == "" || exc.ContentHash != expectedHash {
+				uncalculated = append(uncalculated, fmt.Sprintf("%s (%s)", line.DisplayName, insufficientDataReasonLabel))
 				continue
 			}
+			uncalculated = append(uncalculated, fmt.Sprintf("%s (%s)", line.DisplayName, exceptionReasonLabel(exc.Reason)))
+			continue
 		}
 
+		// 2. Missing quantity or unit.
 		if line.Quantity == nil || math.IsNaN(*line.Quantity) || math.IsInf(*line.Quantity, 0) || *line.Quantity <= 0 || strings.TrimSpace(line.Unit) == "" {
 			label := line.DisplayName
 			if line.Note != "" {
@@ -346,30 +353,10 @@ func (b *MVPBundle) CalculateWithFlags(
 			continue
 		}
 
-		// Determine per-line state strictly from LineStates sidecar when present.
-		state := ""
-		if ls, hasLS := b.LineStates[lineID]; hasLS {
-			if !validateLineStateEntry(ls, rec.ID, lineID, lineOrder, line) {
-				uncalculated = append(uncalculated, fmt.Sprintf("%s (dữ liệu dòng không khớp sidecar)", line.DisplayName))
-				continue
-			}
-			state = normState(ls.InferredState)
-		} else if ing, hasIng := ingMap[line.IngredientID]; hasIng {
-			// Outside C500 sidecar scope: never default to "raw"; accept only explicit non-unknown state.
-			st := normState(ing.State)
-			if st != "" && st != "unknown" {
-				state = st
-			}
-		}
-
-		if state == "" || state == "unknown" {
-			uncalculated = append(uncalculated, fmt.Sprintf("%s (trạng thái chưa xác định)", line.DisplayName))
-			continue
-		}
-
-		prof, ok := b.lookupProfile(line.IngredientID, state)
+		// 3. Profile lookup by app_id (no line state).
+		prof, ok := b.lookupProfile(line.IngredientID)
 		if !ok {
-			uncalculated = append(uncalculated, fmt.Sprintf("%s (thiếu hồ sơ khớp trạng thái %s)", line.DisplayName, state))
+			uncalculated = append(uncalculated, fmt.Sprintf("%s (thiếu hồ sơ dinh dưỡng)", line.DisplayName))
 			continue
 		}
 		if prof.VerificationStatus != "verified" {
@@ -380,23 +367,15 @@ func (b *MVPBundle) CalculateWithFlags(
 			usedUnverified = true
 		}
 
+		// 4. Convert to grams (g/kg direct, exact (app_id, unit), or volume-derived).
 		scaledQty := *line.Quantity * scale
-		grams, ok := b.convertToGrams(scaledQty, line.Unit, line.IngredientID, state, prof, flags.AllowCandidates, &usedUnverified)
+		grams, ok := b.convertToGrams(scaledQty, line.Unit, line.IngredientID, flags.AllowCandidates, &usedUnverified)
 		if !ok {
 			uncalculated = append(uncalculated, fmt.Sprintf("%s (chưa có quy đổi hợp lệ cho %s)", line.DisplayName, units.DisplayLabel(line.Unit)))
 			continue
 		}
 
-		edibleFactor := 1.0
-		if prof.EdiblePortionFactor != nil {
-			if math.IsNaN(*prof.EdiblePortionFactor) || math.IsInf(*prof.EdiblePortionFactor, 0) || *prof.EdiblePortionFactor <= 0 || *prof.EdiblePortionFactor > 1.0 {
-				uncalculated = append(uncalculated, fmt.Sprintf("%s (hệ số phần ăn được không hợp lệ)", line.DisplayName))
-				continue
-			}
-			edibleFactor = *prof.EdiblePortionFactor
-		}
-		factor := (grams * edibleFactor) / 100.0
-
+		factor := grams / 100.0
 		totalKcal += factor * *prof.KcalPer100g
 		totalProtein += factor * *prof.ProteinGPer100g
 		totalCarbs += factor * *prof.CarbsGPer100g
@@ -408,11 +387,13 @@ func (b *MVPBundle) CalculateWithFlags(
 		if line.Role == catalog.RoleOptional {
 			includedOptional = append(includedOptional, line.DisplayName)
 		}
+		if strings.EqualFold(strings.TrimSpace(prof.CarbType), "available") {
+			usedAvailableCarb = true
+		}
 
-		srcKey := prof.SourceCode + "|" + prof.SourceVersion
-		sourceSet[srcKey] = SourceAttribution{
-			Code:    prof.SourceCode,
-			Name:    prof.SourceName,
+		sourceSet[prof.Source] = SourceAttribution{
+			Code:    prof.Source,
+			Name:    b.sourceCredit(prof.Source),
 			Version: prof.SourceVersion,
 		}
 	}
@@ -429,7 +410,7 @@ func (b *MVPBundle) CalculateWithFlags(
 	}
 
 	if calcLines == 0 {
-		est := Estimate{
+		return Estimate{
 			Status:              StatusInsufficientData,
 			Servings:            servings,
 			UncalculatedItems:   uncalculated,
@@ -443,10 +424,8 @@ func (b *MVPBundle) CalculateWithFlags(
 			TotalMainCount:      totalMainLines,
 			MissingMainCount:    missingMain,
 		}
-		return est
 	}
 
-	// Match the offline API by scaling the unrounded per-serving basis.
 	multiplier := 1.0
 	var basis, perServing *MacroMetrics
 	if validServings {
@@ -476,6 +455,9 @@ func (b *MVPBundle) CalculateWithFlags(
 		}
 	}
 
+	if usedAvailableCarb {
+		assumptions = append(assumptions, AvailableCarbAssumption)
+	}
 	if len(includedOptional) > 0 {
 		assumptions = append(assumptions, fmt.Sprintf("Đã tính mục tùy chọn: %s.", strings.Join(includedOptional, ", ")))
 	}
@@ -504,53 +486,48 @@ func (b *MVPBundle) CalculateWithFlags(
 		est.VerificationStatus = "unverified"
 		est.IsUnverifiedCandidate = true
 		est.DisplayLabel = UnverifiedCandidateLabel
-		est.Assumptions = append(est.Assumptions, UnverifiedCandidateLabel+" (chế độ thử nghiệm nội bộ).")
+		est.Assumptions = append(est.Assumptions, UnverifiedCandidateLabel+".")
 	}
 	return est
 }
 
-// filterPostCookExceptionReasons removes only post-cooking loss/retention tokens
-// (such as FRYING_OIL_RETENTION_UNKNOWN or discard_water_step) from a single or
-// compound line-exception reason string. Any independent data-integrity reason
-// is preserved so post-cooking reasons never mask real data errors.
-func filterPostCookExceptionReasons(reason string) string {
-	trimmed := strings.TrimSpace(reason)
-	if trimmed == "" {
-		return ""
+// insufficientDataReasonLabel is the user-facing reason for line exceptions without a specific category.
+const insufficientDataReasonLabel = "chưa đủ dữ liệu để tính"
+
+// exceptionReasonLabel maps a bundle line-exception reason to a short user-facing label.
+// A reason may hold several parts joined by ';' or '|'; the first category in the order
+// below that appears anywhere in the reason wins. The raw reason is never shown to users.
+func exceptionReasonLabel(reason string) string {
+	switch {
+	case strings.Contains(reason, "shared_group"):
+		return "lượng dùng chung cho nhiều nguyên liệu"
+	case strings.Contains(reason, "alternative"):
+		return "có nguyên liệu thay thế"
+	case strings.Contains(reason, "whole_or_shell"), strings.Contains(reason, "edible_portion"):
+		return "chưa rõ phần ăn được"
+	case strings.Contains(reason, "range_embedded_mass"):
+		return "lượng ghi theo khoảng"
+	case strings.Contains(reason, "cooked_input"):
+		return "nguyên liệu đã nấu chín"
+	default:
+		return insufficientDataReasonLabel
 	}
-	rawParts := strings.FieldsFunc(trimmed, func(r rune) bool {
-		return r == ';' || r == '|'
-	})
-	var kept []string
-	for _, part := range rawParts {
-		p := strings.TrimSpace(part)
-		if p == "" {
-			continue
-		}
-		if isPostCookRetentionReason(p) {
-			continue
-		}
-		kept = append(kept, p)
-	}
-	return strings.Join(kept, "; ")
 }
 
-func isPostCookRetentionReason(token string) bool {
-	upper := strings.ToUpper(token)
-	if strings.Contains(upper, "FRYING_OIL_RETENTION_UNKNOWN") {
-		return true
+func (b *MVPBundle) sourceCredit(source string) string {
+	if b.SourceCredits != nil {
+		if credit := strings.TrimSpace(b.SourceCredits[source]); credit != "" {
+			return credit
+		}
 	}
-	if strings.Contains(upper, "DISCARD_WATER_STEP") {
-		return true
-	}
-	return false
+	return source
 }
 
-func (b *MVPBundle) lookupProfile(appID, state string) (BundleProfile, bool) {
-	if b.profilesByIDState == nil {
+func (b *MVPBundle) lookupProfile(appID string) (BundleProfile, bool) {
+	if b.profilesByID == nil {
 		b.BuildIndexes()
 	}
-	p, ok := b.profilesByIDState[profileKey{appID: appID, state: state}]
+	p, ok := b.profilesByID[strings.TrimSpace(appID)]
 	return p, ok
 }
 
@@ -558,13 +535,11 @@ func (b *MVPBundle) convertToGrams(
 	qty float64,
 	rawUnit string,
 	appID string,
-	lineState string,
-	prof BundleProfile,
 	allowCandidates bool,
 	usedUnverified *bool,
 ) (float64, bool) {
-	code, ok := units.NormalizeUnit(rawUnit)
-	if !ok {
+	code := normalizeConvUnit(rawUnit)
+	if code == "" {
 		return 0, false
 	}
 	// Direct mass units (g, kg) are always exact.
@@ -576,20 +551,9 @@ func (b *MVPBundle) convertToGrams(
 		b.BuildIndexes()
 	}
 
-	// Strictly match exact appID + unit + state + source provenance (NO name fallback).
-	statesToTry := []string{normState(prof.FoodState)}
-	if normState(lineState) != normState(prof.FoodState) {
-		statesToTry = append(statesToTry, normState(lineState))
-	}
-
-	for _, st := range statesToTry {
-		c, exists := b.convsByIDUnit[convKey{appID: appID, unit: code, state: st}]
-		if !exists {
-			continue
-		}
-		if c.SourceCode != prof.SourceCode || c.SourceName != prof.SourceName || c.SourceVersion != prof.SourceVersion {
-			continue
-		}
+	appID = strings.TrimSpace(appID)
+	// Exact (app_id, unit) match.
+	if c, exists := b.convsByIDUnit[convKey{appID: appID, unit: code}]; exists {
 		if c.VerificationStatus != "verified" && !allowCandidates {
 			return 0, false
 		}
@@ -598,50 +562,49 @@ func (b *MVPBundle) convertToGrams(
 		}
 		return units.ToGrams(qty, code, map[string]float64{code: c.GramsPerUnit})
 	}
+
+	// Derive between volume units using priority order: ml, thia-canh, thia-ca-phe, l.
+	targetML, isVol := volumeUnitToML[code]
+	if !isVol {
+		return 0, false
+	}
+	for _, baseUnit := range volumeUnitPriority {
+		if baseUnit == code {
+			continue
+		}
+		c, exists := b.convsByIDUnit[convKey{appID: appID, unit: baseUnit}]
+		if !exists {
+			continue
+		}
+		if c.VerificationStatus != "verified" && !allowCandidates {
+			return 0, false
+		}
+		if c.VerificationStatus != "verified" {
+			*usedUnverified = true
+		}
+		baseML := volumeUnitToML[baseUnit]
+		gramsPerML := c.GramsPerUnit / baseML
+		return qty * targetML * gramsPerML, true
+	}
 	return 0, false
 }
 
-func isProfileEligible(p BundleProfile) bool {
-	if p.IsBlocked || p.ReviewRequired || p.AppID == "" {
-		return false
+func normalizeConvUnit(raw string) string {
+	if code, ok := units.NormalizeUnit(raw); ok {
+		return code
 	}
-	if !isAllowedSource(p.SourceName) || strings.TrimSpace(p.SourceCode) == "" || strings.TrimSpace(p.SourceVersion) == "" {
-		return false
-	}
-	if strings.TrimSpace(p.Basis) != "per_100g_edible" {
-		return false
-	}
-	if p.EdiblePortionFactor != nil {
-		if math.IsNaN(*p.EdiblePortionFactor) || math.IsInf(*p.EdiblePortionFactor, 0) || *p.EdiblePortionFactor <= 0 || *p.EdiblePortionFactor > 1.0 {
-			return false
-		}
-	}
-	return isValidMacroPtr(p.KcalPer100g) &&
-		isValidMacroPtr(p.ProteinGPer100g) &&
-		isValidMacroPtr(p.CarbsGPer100g) &&
-		isValidMacroPtr(p.FatGPer100g)
-}
-
-func isConversionEligible(c BundleConversion) bool {
-	if c.IsBlocked || c.AppID == "" {
-		return false
-	}
-	if c.GramsPerUnit <= 0 || math.IsNaN(c.GramsPerUnit) || math.IsInf(c.GramsPerUnit, 0) {
-		return false
-	}
-	if !isAllowedSource(c.SourceName) || strings.TrimSpace(c.SourceCode) == "" || strings.TrimSpace(c.SourceVersion) == "" {
-		return false
-	}
-	if strings.ToLower(strings.TrimSpace(c.WeightBasis)) != "edible" {
-		return false
-	}
-	recon := strings.ToLower(strings.TrimSpace(c.ReconciliationStatus))
-	return recon == "compatible" || recon == "reconciled_same_source"
+	return strings.ToLower(strings.TrimSpace(raw))
 }
 
 func isAllowedSource(sourceName string) bool {
 	switch strings.TrimSpace(sourceName) {
-	case "USDA_FDC_SR_LEGACY", "USDA_FDC_FOUNDATION":
+	case "MEXT_STFCJ_2023",
+		"MFDS_KFIND_2026",
+		"TFDA_8543",
+		"THAI_FCD_V3",
+		"UK_COFID_2021",
+		"USDA_FDC_FOUNDATION",
+		"USDA_FDC_SR_LEGACY":
 		return true
 	default:
 		return false
@@ -653,23 +616,6 @@ func isValidMacroPtr(v *float64) bool {
 		return false
 	}
 	return !math.IsNaN(*v) && !math.IsInf(*v, 0) && *v >= 0
-}
-
-func validateLineStateEntry(ls LineStateEntry, recipeID, lineID string, lineOrder int, line catalog.RecipeIngredient) bool {
-	if ls.RecipeID != recipeID || ls.LineOrder != lineOrder || ls.AppID != line.IngredientID {
-		return false
-	}
-	if ls.Role != string(line.Role) || ls.Unit != line.Unit {
-		return false
-	}
-	if (ls.Quantity == nil) != (line.Quantity == nil) {
-		return false
-	}
-	if ls.Quantity != nil && math.Abs(*ls.Quantity-*line.Quantity) > 1e-6 {
-		return false
-	}
-	expectedHash := computeLineContentHash(recipeID, lineID, lineOrder, line.IngredientID, line.Quantity, line.Unit, string(line.Role))
-	return ls.ContentHash != "" && ls.ContentHash == expectedHash
 }
 
 func computeLineContentHash(recipeID, lineID string, lineOrder int, appID string, quantity *float64, unit, role string) string {
@@ -724,8 +670,4 @@ func hiddenEstimate(servings int, msg string, uncalculated []string, sources []S
 		Sources: sources,
 		Message: msg,
 	}
-}
-
-func normState(s string) string {
-	return strings.ToLower(strings.TrimSpace(s))
 }

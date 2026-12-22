@@ -140,12 +140,10 @@ func main() {
 	if nutritionFlags.Enabled {
 		bundlePath := strings.TrimSpace(os.Getenv("NUTRITION_MVP_BUNDLE_FILE"))
 		if bundlePath != "" {
-			nutritionBundle, err = nutrition.LoadMVPBundle(bundlePath)
-			if err != nil {
-				logger.Error("failed to load nutrition MVP bundle", "file", bundlePath, "error", err)
-				os.Exit(1)
+			nutritionBundle = loadNutritionBundle(logger, bundlePath)
+			if nutritionBundle != nil {
+				logger.Info("nutrition MVP bundle loaded", "file", bundlePath, "allowCandidates", nutritionFlags.AllowCandidates, "profiles", len(nutritionBundle.Profiles), "conversions", len(nutritionBundle.Conversions))
 			}
-			logger.Info("nutrition MVP bundle loaded", "file", bundlePath, "allowCandidates", nutritionFlags.AllowCandidates, "profiles", len(nutritionBundle.Profiles), "conversions", len(nutritionBundle.Conversions))
 		} else {
 			logger.Warn("NUTRITION_MVP_ENABLED=true but NUTRITION_MVP_BUNDLE_FILE is empty; nutrition will stay hidden")
 		}
@@ -197,6 +195,18 @@ func main() {
 		}
 		logger.Info("server stopped cleanly")
 	}
+}
+
+// loadNutritionBundle loads the nutrition MVP bundle. On any failure it logs an
+// ERROR with the path and cause and returns nil, so the API keeps running and
+// nutrition reports insufficient_data instead of exiting.
+func loadNutritionBundle(logger *slog.Logger, path string) *nutrition.MVPBundle {
+	bundle, err := nutrition.LoadMVPBundle(path)
+	if err != nil {
+		logger.Error("nutrition MVP bundle failed to load; nutrition will report insufficient_data", "file", path, "error", err)
+		return nil
+	}
+	return bundle
 }
 
 func runHealthcheck(port, path string) int {

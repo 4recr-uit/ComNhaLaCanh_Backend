@@ -188,9 +188,10 @@ func buildCompletionPayload(model string, input InferenceInput, stream bool) ([]
 Quy tắc bắt buộc:
 1. Chỉ trả lời bằng tiếng Việt tự nhiên, ngắn gọn, dễ làm theo.
 2. Chỉ sử dụng số liệu định lượng, lượng thiếu và dinh dưỡng từ phần "goCalculation" và "nutrition" do hệ thống cung cấp; KHÔNG tự bịa số liệu mới.
-3. Không gợi ý bất kỳ món nào chứa nguyên liệu trong danh sách "avoided".
-4. Chỉ gắn ID món ăn hợp lệ có trong dữ liệu ngữ cảnh vào "referencedRecipeIds".
-5. Trả lời dưới dạng JSON thuần: {"replyText": "...", "referencedRecipeIds": ["..."]}.`
+3. Khi dinh dưỡng có status là "partial", phải nêu rõ tạm tính X/Y nguyên liệu (calculatedLineCount/totalLineCount) và số nguyên liệu chính còn thiếu (missingMainCount/totalMainCount) nếu có. Khi seasoningOrOptionalOnly là true hoặc chưa tính được nguyên liệu chính nào, KHÔNG nêu số kcal của món.
+4. Không gợi ý bất kỳ món nào chứa nguyên liệu trong danh sách "avoided".
+5. Chỉ gắn ID món ăn hợp lệ có trong dữ liệu ngữ cảnh vào "referencedRecipeIds".
+6. Trả lời dưới dạng JSON thuần: {"replyText": "...", "referencedRecipeIds": ["..."]}.`
 
 	messages := make([]chatCompletionMsg, 0, 2+len(input.History)+1)
 	messages = append(messages,
@@ -426,18 +427,51 @@ func (c *LocalGroundedClient) Generate(_ context.Context, input InferenceInput) 
 
 		// Question about nutrition / macros
 		if containsAny(normMsg, "calo", "kcal", "dinh duong", "macro", "dam", "protein", "beo", "carb") {
-			if input.Nutrition != nil && input.Nutrition.PerServing != nil {
-				p := input.Nutrition.PerServing
-				reply := fmt.Sprintf(
-					"Ước tính cho món %s (%d phần): mỗi phần khoảng %s kcal (đạm %s g, carbohydrate %s g, chất béo %s g).",
-					input.FocusedRecipe.Title, input.Nutrition.Servings,
-					units.FormatNumber(p.Kcal), units.FormatNumber(p.ProteinG),
-					units.FormatNumber(p.CarbsG), units.FormatNumber(p.FatG),
-				)
-				if len(input.Nutrition.UncalculatedItems) > 0 {
-					reply += " Chưa tính các mục tùy khẩu vị: " + strings.Join(input.Nutrition.UncalculatedItems, ", ") + "."
+			if input.Nutrition != nil {
+				n := input.Nutrition
+				noMainCalculated := n.SeasoningOrOptionalOnly || (n.TotalMainCount > 0 && n.CalculatedMainCount == 0)
+				if noMainCalculated && n.Status != nutrition.StatusInsufficientData {
+					reply := fmt.Sprintf(
+						"Hiện chưa tính được nguyên liệu chính nào của món %s",
+						input.FocusedRecipe.Title,
+					)
+					if n.TotalLineCount > 0 {
+						reply += fmt.Sprintf(" (tạm tính %d/%d nguyên liệu", n.CalculatedLineCount, n.TotalLineCount)
+						if n.MissingMainCount > 0 && n.TotalMainCount > 0 {
+							reply += fmt.Sprintf(", thiếu %d/%d nguyên liệu chính", n.MissingMainCount, n.TotalMainCount)
+						}
+						reply += ")"
+					}
+					reply += ", nên không hiển thị năng lượng (kcal) cả món."
+					if len(n.UncalculatedItems) > 0 {
+						reply += " Chưa tính: " + strings.Join(n.UncalculatedItems, ", ") + "."
+					}
+					return ModelReply{ReplyText: reply, ReferencedRecipeIDs: ids}, nil
 				}
-				return ModelReply{ReplyText: reply, ReferencedRecipeIDs: ids}, nil
+				if n.PerServing != nil && n.Status != nutrition.StatusInsufficientData {
+					p := n.PerServing
+					reply := fmt.Sprintf(
+						"Ước tính cho món %s (%d phần): mỗi phần khoảng %s kcal (đạm %s g, carbohydrate %s g, chất béo %s g).",
+						input.FocusedRecipe.Title, n.Servings,
+						units.FormatNumber(p.Kcal), units.FormatNumber(p.ProteinG),
+						units.FormatNumber(p.CarbsG), units.FormatNumber(p.FatG),
+					)
+					if n.Status == nutrition.StatusPartial {
+						if n.TotalLineCount > 0 {
+							reply += fmt.Sprintf(" Tạm tính %d/%d nguyên liệu", n.CalculatedLineCount, n.TotalLineCount)
+							if n.MissingMainCount > 0 && n.TotalMainCount > 0 {
+								reply += fmt.Sprintf(" (thiếu %d/%d nguyên liệu chính)", n.MissingMainCount, n.TotalMainCount)
+							}
+							reply += "."
+						}
+						if len(n.UncalculatedItems) > 0 {
+							reply += " Chưa tính: " + strings.Join(n.UncalculatedItems, ", ") + "."
+						}
+					} else if len(n.UncalculatedItems) > 0 {
+						reply += " Chưa tính: " + strings.Join(n.UncalculatedItems, ", ") + "."
+					}
+					return ModelReply{ReplyText: reply, ReferencedRecipeIDs: ids}, nil
+				}
 			}
 			return ModelReply{
 				ReplyText:           fmt.Sprintf("Hiện chưa đủ dữ liệu dinh dưỡng cho toàn bộ nguyên liệu chính của món %s.", input.FocusedRecipe.Title),

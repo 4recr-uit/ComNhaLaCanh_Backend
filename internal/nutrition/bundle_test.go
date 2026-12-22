@@ -1,7 +1,10 @@
 package nutrition
 
 import (
+	"bytes"
 	"compress/gzip"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"math"
 	"os"
@@ -13,23 +16,39 @@ import (
 
 func floatPtr(v float64) *float64 { return &v }
 
-func makeLineState(recID, lineID string, order int, appID string, qty *float64, unit, role, state string) LineStateEntry {
-	return LineStateEntry{
-		RecipeID:      recID,
-		LineOrder:     order,
-		AppID:         appID,
-		Quantity:      qty,
-		Unit:          unit,
-		Role:          role,
-		InferredState: state,
-		ContentHash:   computeLineContentHash(recID, lineID, order, appID, qty, unit, role),
+func marshalEnvelopeV3(t *testing.T, b MVPBundle) []byte {
+	t.Helper()
+	b.SchemaVersion = SupportedBundleSchemaVersion
+	b.Stats.TotalProfiles = len(b.Profiles)
+	b.Stats.TotalConversions = len(b.Conversions)
+	b.Stats.LineExceptions = len(b.LineExceptions)
+	payloadBytes, err := json.Marshal(b)
+	if err != nil {
+		t.Fatalf("marshal payload: %v", err)
 	}
+	sum := sha256.Sum256(payloadBytes)
+	integrity := BundleIntegrity{
+		SchemaVersion: SupportedBundleSchemaVersion,
+		Algorithm:     "sha256",
+		PayloadSHA256: hex.EncodeToString(sum[:]),
+	}
+	intBytes, err := json.Marshal(integrity)
+	if err != nil {
+		t.Fatalf("marshal integrity: %v", err)
+	}
+	var buf bytes.Buffer
+	buf.WriteString(`{"integrity":`)
+	buf.Write(intBytes)
+	buf.WriteString(`,"payload":`)
+	buf.Write(payloadBytes)
+	buf.WriteByte('}')
+	return buf.Bytes()
 }
 
-func sampleBundle() *MVPBundle {
+// sampleBundleV3 uses strictly USDA FoodData Central numbers for test fixtures.
+func sampleBundleV3() *MVPBundle {
 	b := &MVPBundle{
 		SchemaVersion:      SupportedBundleSchemaVersion,
-		Scope:              "P0 + impl_rank 1-150",
 		VerificationStatus: "unverified",
 		DisplayLabel:       UnverifiedCandidateLabel,
 		Integrity: BundleIntegrity{
@@ -37,589 +56,343 @@ func sampleBundle() *MVPBundle {
 			Algorithm:     "sha256",
 			PayloadSHA256: strings.Repeat("a", 64),
 		},
+		SourceCredits: map[string]string{
+			"USDA_FDC_SR_LEGACY":  "U.S. Department of Agriculture, FoodData Central (SR Legacy 2018-04). Public Domain (CC0 1.0).",
+			"USDA_FDC_FOUNDATION": "U.S. Department of Agriculture, FoodData Central (Foundation Foods). Public Domain (CC0 1.0).",
+		},
 		Profiles: []BundleProfile{
 			{
 				AppID:              "ing-rice",
-				IngredientID:       "ing_rice",
 				NameVI:             "Gạo tẻ",
-				InferredState:      "raw",
-				FoodState:          "dried",
-				SourceCode:         "169756",
-				SourceName:         "USDA_FDC_SR_LEGACY",
-				SourceVersion:      "2018-04",
-				Basis:              "per_100g_edible",
 				KcalPer100g:        floatPtr(365),
 				ProteinGPer100g:    floatPtr(7.1),
 				CarbsGPer100g:      floatPtr(80.0),
 				FatGPer100g:        floatPtr(0.7),
+				Source:             "USDA_FDC_SR_LEGACY",
+				SourceVersion:      "2018-04",
+				FoodCode:           "169756",
+				MatchType:          "exact",
+				LicenseScope:       "open",
+				CarbType:           "total",
+				Basis:              "per_100g_edible",
+				VerificationStatus: "unverified",
+			},
+			{
+				AppID:              "ing-honey",
+				NameVI:             "Mật ong",
+				KcalPer100g:        floatPtr(304),
+				ProteinGPer100g:    floatPtr(0.3),
+				CarbsGPer100g:      floatPtr(82.4),
+				FatGPer100g:        floatPtr(0.0),
+				Source:             "USDA_FDC_SR_LEGACY",
+				SourceVersion:      "2018-04",
+				FoodCode:           "169640",
+				MatchType:          "exact",
+				LicenseScope:       "open",
+				CarbType:           "total",
+				Basis:              "per_100g_edible",
 				VerificationStatus: "unverified",
 			},
 			{
 				AppID:              "ing-oil",
-				IngredientID:       "ing_oil",
 				NameVI:             "Dầu ăn",
-				InferredState:      "raw",
-				FoodState:          "processed",
-				SourceCode:         "171411",
-				SourceName:         "USDA_FDC_SR_LEGACY",
-				SourceVersion:      "2018-04",
-				Basis:              "per_100g_edible",
 				KcalPer100g:        floatPtr(884),
 				ProteinGPer100g:    floatPtr(0),
 				CarbsGPer100g:      floatPtr(0),
 				FatGPer100g:        floatPtr(100),
+				Source:             "USDA_FDC_SR_LEGACY",
+				SourceVersion:      "2018-04",
+				FoodCode:           "171411",
+				MatchType:          "representative",
+				LicenseScope:       "open",
+				CarbType:           "total",
+				Basis:              "per_100g_edible",
 				VerificationStatus: "unverified",
 			},
 			{
-				AppID:              "ing-review",
-				IngredientID:       "ing_review",
-				NameVI:             "Nước mắm",
-				InferredState:      "raw",
-				FoodState:          "processed",
-				SourceCode:         "174531",
-				SourceName:         "USDA_FDC_SR_LEGACY",
-				SourceVersion:      "2018-04",
-				Basis:              "per_100g_edible",
-				KcalPer100g:        floatPtr(35),
-				ProteinGPer100g:    floatPtr(5),
-				CarbsGPer100g:      floatPtr(3.6),
+				AppID:              "ing-salt",
+				NameVI:             "Muối",
+				KcalPer100g:        floatPtr(0),
+				ProteinGPer100g:    floatPtr(0),
+				CarbsGPer100g:      floatPtr(0),
 				FatGPer100g:        floatPtr(0),
+				Source:             "USDA_FDC_SR_LEGACY",
+				SourceVersion:      "2018-04",
+				FoodCode:           "173468",
+				MatchType:          "exact",
+				LicenseScope:       "open",
+				CarbType:           "total",
+				Basis:              "per_100g_edible",
 				VerificationStatus: "unverified",
-				ReviewRequired:     true,
 			},
 			{
-				AppID:              "ing-cooked-only",
-				IngredientID:       "ing_cooked_only",
-				NameVI:             "Khoai chín",
-				InferredState:      "cooked",
-				FoodState:          "cooked",
-				SourceCode:         "999999",
-				SourceName:         "USDA_FDC_SR_LEGACY",
+				AppID:              "ing-sugar",
+				NameVI:             "Đường",
+				KcalPer100g:        floatPtr(387),
+				ProteinGPer100g:    floatPtr(0),
+				CarbsGPer100g:      floatPtr(99.98),
+				FatGPer100g:        floatPtr(0),
+				Source:             "USDA_FDC_SR_LEGACY",
 				SourceVersion:      "2018-04",
+				FoodCode:           "169655",
+				MatchType:          "exact",
+				LicenseScope:       "open",
+				CarbType:           "total",
 				Basis:              "per_100g_edible",
+				VerificationStatus: "unverified",
+			},
+			{
+				AppID:              "ing-avail-carb",
+				NameVI:             "Nguyên liệu thử available carb",
 				KcalPer100g:        floatPtr(100),
 				ProteinGPer100g:    floatPtr(2),
 				CarbsGPer100g:      floatPtr(20),
-				FatGPer100g:        floatPtr(0.1),
-				VerificationStatus: "unverified",
-			},
-			{
-				AppID:              "ing-dual",
-				IngredientID:       "ing_dual",
-				NameVI:             "Khoai tây",
-				InferredState:      "raw",
-				FoodState:          "raw",
-				SourceCode:         "170026",
-				SourceName:         "USDA_FDC_SR_LEGACY",
-				SourceVersion:      "2018-04",
+				FatGPer100g:        floatPtr(1),
+				Source:             "USDA_FDC_FOUNDATION",
+				SourceVersion:      "2026-10-29",
+				FoodCode:           "999001",
+				MatchType:          "exact",
+				LicenseScope:       "open",
+				CarbType:           "available",
 				Basis:              "per_100g_edible",
-				KcalPer100g:        floatPtr(77),
-				ProteinGPer100g:    floatPtr(2.05),
-				CarbsGPer100g:      floatPtr(17.49),
-				FatGPer100g:        floatPtr(0.09),
-				VerificationStatus: "unverified",
-			},
-			{
-				AppID:              "ing-dual",
-				IngredientID:       "ing_dual",
-				NameVI:             "Khoai tây chín",
-				InferredState:      "cooked",
-				FoodState:          "cooked",
-				SourceCode:         "170440",
-				SourceName:         "USDA_FDC_SR_LEGACY",
-				SourceVersion:      "2018-04",
-				Basis:              "per_100g_edible",
-				KcalPer100g:        floatPtr(86),
-				ProteinGPer100g:    floatPtr(1.71),
-				CarbsGPer100g:      floatPtr(20.01),
-				FatGPer100g:        floatPtr(0.1),
-				VerificationStatus: "unverified",
-			},
-			{
-				AppID:              "ing-null-macro",
-				IngredientID:       "ing_null_macro",
-				NameVI:             "Thiếu macro",
-				InferredState:      "raw",
-				FoodState:          "raw",
-				SourceCode:         "111111",
-				SourceName:         "USDA_FDC_SR_LEGACY",
-				SourceVersion:      "2018-04",
-				Basis:              "per_100g_edible",
-				KcalPer100g:        nil,
-				ProteinGPer100g:    floatPtr(1),
-				CarbsGPer100g:      floatPtr(2),
-				FatGPer100g:        floatPtr(0),
-				VerificationStatus: "unverified",
-			},
-			{
-				AppID:              "ing-bad-basis",
-				IngredientID:       "ing_bad_basis",
-				NameVI:             "Sai basis",
-				InferredState:      "raw",
-				FoodState:          "raw",
-				SourceCode:         "111112",
-				SourceName:         "USDA_FDC_SR_LEGACY",
-				SourceVersion:      "2018-04",
-				Basis:              "per_100g_as_purchased",
-				KcalPer100g:        floatPtr(100),
-				ProteinGPer100g:    floatPtr(1),
-				CarbsGPer100g:      floatPtr(2),
-				FatGPer100g:        floatPtr(0),
 				VerificationStatus: "unverified",
 			},
 		},
 		Conversions: []BundleConversion{
 			{
-				AppID:                "ing-oil",
-				IngredientKey:        "dầu ăn",
-				Unit:                 "thia-canh",
-				InferredState:        "raw",
-				FoodState:            "processed",
-				GramsPerUnit:         13.6,
-				Source:               "USDA:171411",
+				AppID:                "ing-honey",
+				Unit:                 "ml",
+				GramsPerUnit:         1.4329,
+				Source:               "USDA_FDC_SR_LEGACY",
 				SourceName:           "USDA_FDC_SR_LEGACY",
 				SourceVersion:        "2018-04",
-				SourceCode:           "171411",
+				SourceCode:           "169640",
 				WeightBasis:          "edible",
 				ReconciliationStatus: "reconciled_same_source",
 				VerificationStatus:   "unverified",
 			},
 			{
 				AppID:                "ing-oil",
-				IngredientKey:        "dầu ăn",
-				Unit:                 "thia-ca-phe",
-				InferredState:        "raw",
-				FoodState:            "processed",
-				GramsPerUnit:         4.5,
-				Source:               "USDA:171411",
+				Unit:                 "thia-canh",
+				GramsPerUnit:         13.6,
+				Source:               "USDA_FDC_SR_LEGACY",
 				SourceName:           "USDA_FDC_SR_LEGACY",
 				SourceVersion:        "2018-04",
 				SourceCode:           "171411",
 				WeightBasis:          "edible",
-				ReconciliationStatus: "pending_review",
-				VerificationStatus:   "unverified",
-			},
-			{
-				AppID:                "",
-				IngredientKey:        "dầu ăn",
-				Unit:                 "ml",
-				InferredState:        "raw",
-				FoodState:            "processed",
-				GramsPerUnit:         0.92,
-				Source:               "E500B",
-				WeightBasis:          "edible",
-				ReconciliationStatus: "pending_d500b_alignment",
-				VerificationStatus:   "unverified",
-			},
-			{
-				AppID:                "ing-blocked-conv",
-				IngredientKey:        "trứng vịt",
-				Unit:                 "qua",
-				InferredState:        "raw",
-				FoodState:            "raw",
-				GramsPerUnit:         70,
-				Source:               "USDA:blocked",
-				SourceName:           "USDA_FDC_SR_LEGACY",
-				SourceVersion:        "2018-04",
-				SourceCode:           "173424",
-				WeightBasis:          "edible",
 				ReconciliationStatus: "compatible",
 				VerificationStatus:   "unverified",
-				IsBlocked:            true,
-				BlockReason:          "collision",
 			},
 		},
-		LineExceptions: map[string]LineException{
-			"line-risky":       {Action: "review", Reason: "shared_group_amount: lượng dùng chung chưa phân bổ cho từng nguyên liệu."},
-			"line-frying-only": {Action: "exclude", Reason: "FRYING_OIL_RETENTION_UNKNOWN: dầu chiên ngập không thể tính lượng đầu vào thành lượng hấp thụ."},
-			"line-multi-exc":   {Action: "exclude", Reason: "FRYING_OIL_RETENTION_UNKNOWN: dầu chiên ngập; shared_group_amount: lượng dùng chung chưa phân bổ."},
-		},
-		LineStates: map[string]LineStateEntry{
-			"rec-ok-ing-2":     makeLineState("rec-ok", "rec-ok-ing-2", 2, "ing-rice", floatPtr(100), "g", "main", "raw"),
-			"rec-ok-ing-3":     makeLineState("rec-ok", "rec-ok-ing-3", 3, "ing-oil", floatPtr(1), "thia-canh", "required_seasoning", "raw"),
-			"rec-dual-ing-1":   makeLineState("rec-dual", "rec-dual-ing-1", 1, "ing-dual", floatPtr(100), "g", "main", "raw"),
-			"rec-dual-ing-2":   makeLineState("rec-dual", "rec-dual-ing-2", 2, "ing-dual", floatPtr(100), "g", "main", "cooked"),
-			"rec-exp-line-1":   makeLineState("rec-exp", "rec-exp-line-1", 1, "ing-rice", floatPtr(100), "g", "main", "raw"),
-			"rec-pend-ing-1":   makeLineState("rec-pend", "rec-pend-ing-1", 1, "ing-oil", floatPtr(1), "thia-ca-phe", "main", "raw"),
-			"rec-rev-ing-1":    makeLineState("rec-rev", "rec-rev-ing-1", 1, "ing-review", floatPtr(10), "g", "main", "raw"),
-			"rec-namefb-ing-1": makeLineState("rec-namefb", "rec-namefb-ing-1", 1, "ing-oil", floatPtr(10), "ml", "main", "raw"),
-			"line-frying-only": makeLineState("rec-fry", "line-frying-only", 1, "ing-oil", floatPtr(100), "g", "main", "raw"),
-			"line-multi-exc":   makeLineState("rec-multi", "line-multi-exc", 1, "ing-oil", floatPtr(100), "g", "main", "raw"),
-			"rec-opt-ing-1":    makeLineState("rec-opt", "rec-opt-ing-1", 1, "ing-rice", floatPtr(100), "g", "main", "raw"),
-			"rec-opt-ing-2":    makeLineState("rec-opt", "rec-opt-ing-2", 2, "ing-oil", floatPtr(1), "thia-canh", "optional", "raw"),
-			"rec-seas-ing-1":   makeLineState("rec-seas", "rec-seas-ing-1", 1, "ing-oil", floatPtr(1), "thia-canh", "required_seasoning", "raw"),
-			"rec-miss-ing-1":   makeLineState("rec-miss", "rec-miss-ing-1", 1, "ing-rice", floatPtr(100), "g", "main", "raw"),
-			"rec-miss-ing-2":   makeLineState("rec-miss", "rec-miss-ing-2", 2, "ing-oil", floatPtr(1), "thia-canh", "required_seasoning", "raw"),
-		},
-		RecipeRisks: map[string]RecipeRisk{
-			"rec-risky": {Conclusion: "review", RiskFlags: []string{"missing_alcohol"}, Reason: "Thiếu rượu trong bảng nguyên liệu"},
-		},
+		LineExceptions: map[string]LineException{},
 	}
 	b.Stats = BundleStats{
-		TotalProfiles:     len(b.Profiles),
-		TotalConversions:  len(b.Conversions),
-		LineExceptions:    len(b.LineExceptions),
-		InScopeLineStates: len(b.LineStates),
-		RecipeRisks:       len(b.RecipeRisks),
-	}
-	if err := b.Validate(); err != nil {
-		panic(err)
+		TotalProfiles:    len(b.Profiles),
+		TotalConversions: len(b.Conversions),
+		LineExceptions:   len(b.LineExceptions),
+		TotalSources:     len(b.SourceCredits),
 	}
 	b.BuildIndexes()
 	return b
 }
 
-func sampleIngMap() map[string]catalog.Ingredient {
-	return map[string]catalog.Ingredient{
-		"ing-rice":        {ID: "ing-rice", Name: "Gạo tẻ", State: "unknown"},
-		"ing-oil":         {ID: "ing-oil", Name: "Dầu ăn", State: "unknown"},
-		"ing-review":      {ID: "ing-review", Name: "Nước mắm", State: "unknown"},
-		"ing-cooked-only": {ID: "ing-cooked-only", Name: "Khoai chín", State: "unknown"},
-		"ing-dual":        {ID: "ing-dual", Name: "Khoai tây", State: "unknown"},
-		"ing-null-macro":  {ID: "ing-null-macro", Name: "Thiếu macro", State: "unknown"},
-		"ing-bad-basis":   {ID: "ing-bad-basis", Name: "Sai basis", State: "unknown"},
+func TestParseMVPBundleRejectsTamperedAndInvalidData(t *testing.T) {
+	base := *sampleBundleV3()
+	raw := marshalEnvelopeV3(t, base)
+
+	// Valid bundle loads cleanly.
+	if _, err := ParseMVPBundle(raw); err != nil {
+		t.Fatalf("expected valid bundle to parse, got %v", err)
+	}
+
+	// Tampering a single number inside payload must be rejected by SHA-256 check.
+	tampered := bytes.Replace(raw, []byte("365"), []byte("366"), 1)
+	if bytes.Equal(tampered, raw) {
+		t.Fatal("failed to tamper payload bytes")
+	}
+	if _, err := ParseMVPBundle(tampered); err == nil || !strings.Contains(err.Error(), "sha256 mismatch") {
+		t.Fatalf("expected sha256 mismatch error on tampered payload, got %v", err)
+	}
+
+	// Disallowed source must be rejected even with a valid digest.
+	badSrc := *sampleBundleV3()
+	badSrc.Profiles = append([]BundleProfile(nil), badSrc.Profiles...)
+	badSrc.Profiles[0].Source = "UNKNOWN_SOURCE"
+	if _, err := ParseMVPBundle(marshalEnvelopeV3(t, badSrc)); err == nil || !strings.Contains(err.Error(), "disallowed source") {
+		t.Fatalf("expected disallowed source error, got %v", err)
+	}
+
+	// Duplicate appId must be rejected.
+	dup := *sampleBundleV3()
+	dup.Profiles = append([]BundleProfile(nil), dup.Profiles...)
+	dup.Profiles = append(dup.Profiles, dup.Profiles[0])
+	if _, err := ParseMVPBundle(marshalEnvelopeV3(t, dup)); err == nil || !strings.Contains(err.Error(), "duplicate profile") {
+		t.Fatalf("expected duplicate profile error, got %v", err)
+	}
+
+	// Invalid basis must be rejected.
+	badBasis := *sampleBundleV3()
+	badBasis.Profiles = append([]BundleProfile(nil), badBasis.Profiles...)
+	badBasis.Profiles[0].Basis = "per_100g_raw"
+	if _, err := ParseMVPBundle(marshalEnvelopeV3(t, badBasis)); err == nil || !strings.Contains(err.Error(), "invalid basis") {
+		t.Fatalf("expected invalid basis error, got %v", err)
+	}
+
+	// Negative macro must be rejected.
+	negMacro := *sampleBundleV3()
+	negMacro.Profiles = append([]BundleProfile(nil), negMacro.Profiles...)
+	negMacro.Profiles[0].FatGPer100g = floatPtr(-0.5)
+	if _, err := ParseMVPBundle(marshalEnvelopeV3(t, negMacro)); err == nil || !strings.Contains(err.Error(), "invalid macro") {
+		t.Fatalf("expected invalid macro error, got %v", err)
+	}
+
+	// v2 schema version must be rejected.
+	v2 := []byte(`{"integrity":{"schemaVersion":"macro-mvp-bundle/v2","algorithm":"sha256","payloadSha256":"` + strings.Repeat("0", 64) + `"},"payload":{"schemaVersion":"macro-mvp-bundle/v2"}}`)
+	if _, err := ParseMVPBundle(v2); err == nil {
+		t.Fatal("expected v2 bundle to be rejected")
 	}
 }
 
-func TestBundleValidationRejectsBadVersionOrCounts(t *testing.T) {
-	b := sampleBundle()
-	b.SchemaVersion = "macro-mvp-bundle/v1"
-	if err := b.Validate(); err == nil {
-		t.Fatalf("expected error for unsupported schemaVersion")
+func TestV3LineExceptionHashMismatchAndEvaluationOrder(t *testing.T) {
+	b := sampleBundleV3()
+	recID := "rec-exc"
+	lineID := "rec-exc-ing-1"
+	validHash := computeLineContentHash(recID, lineID, 1, "ing-rice", floatPtr(100), "g", string(catalog.RoleMain))
+	b.LineExceptions[lineID] = LineException{
+		Action:      "exclude",
+		Reason:      "cooked_input",
+		ContentHash: validHash,
 	}
-	b = sampleBundle()
-	b.Stats.TotalProfiles++
-	if err := b.Validate(); err == nil {
-		t.Fatalf("expected error for profile count mismatch")
+
+	flags := MVPFlags{Enabled: true, AllowCandidates: true}
+	// Matching hash -> excluded with exception reason.
+	recMatch := catalog.Recipe{
+		ID:              recID,
+		DefaultServings: 2,
+		Ingredients: []catalog.RecipeIngredient{
+			{ID: lineID, IngredientID: "ing-rice", DisplayName: "Gạo tẻ", Quantity: floatPtr(100), Unit: "g", Role: catalog.RoleMain},
+			// Missing profile (e.g. Bột ngọt) must appear in uncalculatedItems.
+			{ID: "rec-exc-ing-2", IngredientID: "ing-f5768df98209", DisplayName: "Bột ngọt", Quantity: floatPtr(5), Unit: "g", Role: catalog.RoleRequiredSeasoning},
+		},
 	}
-	b = sampleBundle()
-	b.Integrity.PayloadSHA256 = "not-a-hex-digest"
-	if err := b.Validate(); err == nil {
-		t.Fatalf("expected error for invalid integrity digest")
+	est := b.CalculateWithFlags(recMatch, nil, 2, flags)
+	if est.Status != StatusInsufficientData {
+		t.Fatalf("expected insufficient_data, got %s", est.Status)
+	}
+	if len(est.UncalculatedItems) != 2 {
+		t.Fatalf("expected 2 uncalculated items, got %v", est.UncalculatedItems)
+	}
+	if !strings.Contains(est.UncalculatedItems[0], "(nguyên liệu đã nấu chín)") {
+		t.Fatalf("expected cooked_input reason label, got %q", est.UncalculatedItems[0])
+	}
+	if !strings.Contains(est.UncalculatedItems[1], "Bột ngọt") || !strings.Contains(est.UncalculatedItems[1], "thiếu hồ sơ") {
+		t.Fatalf("expected Bột ngọt missing profile reason, got %q", est.UncalculatedItems[1])
+	}
+
+	// Tampered line quantity -> hash mismatch reason.
+	recBadHash := catalog.Recipe{
+		ID:              recID,
+		DefaultServings: 2,
+		Ingredients: []catalog.RecipeIngredient{
+			{ID: lineID, IngredientID: "ing-rice", DisplayName: "Gạo tẻ", Quantity: floatPtr(250), Unit: "g", Role: catalog.RoleMain},
+		},
+	}
+	estBad := b.CalculateWithFlags(recBadHash, nil, 2, flags)
+	if len(estBad.UncalculatedItems) != 1 || !strings.Contains(estBad.UncalculatedItems[0], "(chưa đủ dữ liệu để tính)") {
+		t.Fatalf("expected hash mismatch reason, got %v", estBad.UncalculatedItems)
 	}
 }
 
-func TestMVPBundleCandidateModeDerivedLineIDAndScaling(t *testing.T) {
-	b := sampleBundle()
-	ingMap := sampleIngMap()
-	// Optional line at index 1 BEFORE main line at index 2 and required_seasoning at index 3.
-	// Derived IDs must be rec-ok-ing-2 and rec-ok-ing-3 (matching PostgreSQL).
+func TestV3VolumeDerivationAndNoDefaultPieceWeight(t *testing.T) {
+	b := sampleBundleV3()
+	flags := MVPFlags{Enabled: true, AllowCandidates: true}
+
+	// Honey has ml = 1.4329 g/ml -> 2 thia-canh = 30 ml = 42.987 g -> kcal = 0.42987 * 304 = 130.68 -> 130.7.
+	// Oil has thia-canh = 13.6 g -> 1 thia-ca-phe = (13.6 / 15) * 5 = 4.5333 g -> kcal = 0.045333 * 884 = 40.07 -> 40.1.
+	// Rice in "qua" has no conversion -> uncalculated (no default piece weight!).
 	rec := catalog.Recipe{
-		ID:              "rec-ok",
+		ID:              "rec-vol",
 		DefaultServings: 2,
 		Ingredients: []catalog.RecipeIngredient{
-			{ID: "", IngredientID: "ing-opt", DisplayName: "Muối", Role: catalog.RoleOptional},
-			{ID: "", IngredientID: "ing-rice", DisplayName: "Gạo tẻ", Quantity: floatPtr(100), Unit: "g", Role: catalog.RoleMain},
-			{ID: "", IngredientID: "ing-oil", DisplayName: "Dầu ăn", Quantity: floatPtr(1), Unit: "thia-canh", Role: catalog.RoleRequiredSeasoning},
+			{ID: "rec-vol-1", IngredientID: "ing-honey", DisplayName: "Mật ong", Quantity: floatPtr(2), Unit: "thia-canh", Role: catalog.RoleMain},
+			{ID: "rec-vol-2", IngredientID: "ing-oil", DisplayName: "Dầu ăn", Quantity: floatPtr(1), Unit: "thia-ca-phe", Role: catalog.RoleRequiredSeasoning},
+			{ID: "rec-vol-3", IngredientID: "ing-rice", DisplayName: "Gạo tẻ", Quantity: floatPtr(1), Unit: "qua", Role: catalog.RoleMain},
 		},
 	}
-
-	offEst := b.CalculateWithFlags(rec, ingMap, 2, MVPFlags{Enabled: false, AllowCandidates: false})
-	if offEst.IsUnverifiedCandidate {
-		t.Fatalf("expected legacy path when Enabled=false")
+	est := b.CalculateWithFlags(rec, nil, 2, flags)
+	if est.Status != StatusPartial || est.Total == nil {
+		t.Fatalf("expected partial with total, got %+v", est)
 	}
-
-	strictEst := b.CalculateWithFlags(rec, ingMap, 2, MVPFlags{Enabled: true, AllowCandidates: false})
-	if strictEst.Status != StatusInsufficientData || strictEst.PerServing != nil || strictEst.Total != nil {
-		t.Fatalf("expected hidden insufficient_data when AllowCandidates=false, got %+v", strictEst)
+	wantKcal := (2*15*1.4329/100.0)*304.0 + (1*5*(13.6/15.0)/100.0)*884.0
+	if math.Abs(est.Total.Kcal-wantKcal) > 0.15 {
+		t.Fatalf("expected total kcal ~%.2f, got %.2f", wantKcal, est.Total.Kcal)
 	}
-
-	est2 := b.CalculateWithFlags(rec, ingMap, 2, MVPFlags{Enabled: true, AllowCandidates: true})
-	// Optional line (Muối, no quantity) is now included in totalLines -> partial 2/3, 2/2 main calculated!
-	if est2.Status != StatusPartial {
-		t.Fatalf("expected partial (2/3 lines because optional Muối has no qty), got %s (%v)", est2.Status, est2.UncalculatedItems)
+	if len(est.UncalculatedItems) != 1 || !strings.Contains(est.UncalculatedItems[0], "chưa có quy đổi hợp lệ") {
+		t.Fatalf("expected rice qua conversion missing, got %v", est.UncalculatedItems)
 	}
-	if est2.CalculatedLineCount != 2 || est2.TotalLineCount != 3 || est2.CalculatedMainCount != 1 || est2.TotalMainCount != 1 || est2.MissingMainCount != 0 {
-		t.Fatalf("unexpected counts on rec-ok: %+v", est2)
-	}
-	if !est2.IsUnverifiedCandidate || est2.VerificationStatus != "unverified" || est2.DisplayLabel != UnverifiedCandidateLabel {
-		t.Fatalf("expected unverified candidate metadata, got %+v", est2)
-	}
-	if math.Abs(est2.Total.Kcal-485.2) > 0.1 || math.Abs(est2.PerServing.Kcal-242.6) > 0.1 {
-		t.Fatalf("unexpected kcal totals: total=%+v per=%+v", est2.Total, est2.PerServing)
-	}
-
-	est4 := b.CalculateWithFlags(rec, ingMap, 4, MVPFlags{Enabled: true, AllowCandidates: true})
-	if math.Abs(est4.PerServing.Kcal-est2.PerServing.Kcal) > 0.1 {
-		t.Fatalf("perServing drifted when scaling: 2=%+v 4=%+v", est2.PerServing, est4.PerServing)
-	}
-	if math.Abs(est4.Total.Kcal-est2.Total.Kcal*2) > 0.2 {
-		t.Fatalf("total did not double: 2=%v 4=%v", est2.Total.Kcal, est4.Total.Kcal)
-	}
-
-	// Explicit line.ID also works when matching sidecar.
-	recExplicit := catalog.Recipe{
-		ID:              "rec-exp",
-		DefaultServings: 1,
-		Ingredients: []catalog.RecipeIngredient{
-			{ID: "rec-exp-line-1", IngredientID: "ing-rice", DisplayName: "Gạo tẻ", Quantity: floatPtr(100), Unit: "g", Role: catalog.RoleMain},
-		},
-	}
-	if est := b.CalculateWithFlags(recExplicit, ingMap, 1, MVPFlags{Enabled: true, AllowCandidates: true}); est.Status != StatusComplete {
-		t.Fatalf("expected explicit line.ID to succeed, got %+v", est)
-	}
-
-	// Original recipe and ingredient map must never be mutated.
-	if *rec.Ingredients[1].Quantity != 100 || ingMap["ing-rice"].State != "unknown" {
-		t.Fatalf("original recipe or ingredient map was mutated")
+	// Sources must be grouped by source name (only 1 USDA_FDC_SR_LEGACY entry, not repeated per food_code).
+	if len(est.Sources) != 1 || est.Sources[0].Code != "USDA_FDC_SR_LEGACY" {
+		t.Fatalf("expected 1 grouped USDA source, got %+v", est.Sources)
 	}
 }
 
-func TestMVPBundleDuplicateAppIDDifferentStatesAndReorderedLines(t *testing.T) {
-	b := sampleBundle()
-	ingMap := sampleIngMap()
-	flags := MVPFlags{Enabled: true, AllowCandidates: true}
-
-	// Duplicate app_id (ing-dual) with raw (77 kcal) and cooked (86 kcal) lines -> total 163 kcal.
-	recDual := catalog.Recipe{
-		ID:              "rec-dual",
-		DefaultServings: 1,
-		Ingredients: []catalog.RecipeIngredient{
-			{ID: "", IngredientID: "ing-dual", DisplayName: "Khoai tây sống", Quantity: floatPtr(100), Unit: "g", Role: catalog.RoleMain},
-			{ID: "", IngredientID: "ing-dual", DisplayName: "Khoai tây chín", Quantity: floatPtr(100), Unit: "g", Role: catalog.RoleMain},
-		},
-	}
-	estDual := b.CalculateWithFlags(recDual, ingMap, 1, flags)
-	if estDual.Status != StatusComplete || math.Abs(estDual.Total.Kcal-163.0) > 0.1 {
-		t.Fatalf("expected dual-state total=163.0 kcal, got %+v", estDual)
-	}
-
-	// Reordered lines (swapped order) must fail sidecar order/hash validation and stay hidden.
-	recReordered := catalog.Recipe{
-		ID:              "rec-ok",
+func TestV3ScalingFlagsOffSeasoningOnlyAndAvailableCarb(t *testing.T) {
+	b := sampleBundleV3()
+	rec := catalog.Recipe{
+		ID:              "rec-scale",
 		DefaultServings: 2,
 		Ingredients: []catalog.RecipeIngredient{
-			{ID: "rec-ok-ing-2", IngredientID: "ing-rice", DisplayName: "Gạo tẻ", Quantity: floatPtr(100), Unit: "g", Role: catalog.RoleMain},
-			{ID: "rec-ok-ing-3", IngredientID: "ing-oil", DisplayName: "Dầu ăn", Quantity: floatPtr(1), Unit: "thia-canh", Role: catalog.RoleRequiredSeasoning},
+			{ID: "s-1", IngredientID: "ing-rice", DisplayName: "Gạo tẻ", Quantity: floatPtr(100), Unit: "g", Role: catalog.RoleMain},
+			{ID: "s-2", IngredientID: "ing-avail-carb", DisplayName: "Mẫu avail", Quantity: floatPtr(100), Unit: "g", Role: catalog.RoleMain},
 		},
 	}
-	if est := b.CalculateWithFlags(recReordered, ingMap, 2, flags); est.Status != StatusInsufficientData {
-		t.Fatalf("expected hidden on reordered lines, got %+v", est)
+
+	// Flags OFF falls back to legacy Calculate (no ingMap nutrition -> insufficient_data).
+	offEst := b.CalculateWithFlags(rec, nil, 2, MVPFlags{Enabled: false, AllowCandidates: false})
+	if offEst.Status != StatusInsufficientData || offEst.IsUnverifiedCandidate {
+		t.Fatalf("expected legacy behavior with flags off, got %+v", offEst)
 	}
-}
 
-func TestMVPBundleStrictGuards(t *testing.T) {
-	b := sampleBundle()
-	ingMap := sampleIngMap()
-	flags := MVPFlags{Enabled: true, AllowCandidates: true}
+	// Flags ON: 2 -> 4 servings doubles total while perServing stays identical.
+	flagsOn := MVPFlags{Enabled: true, AllowCandidates: true}
+	est2 := b.CalculateWithFlags(rec, nil, 2, flagsOn)
+	est4 := b.CalculateWithFlags(rec, nil, 4, flagsOn)
+	if est2.Status != StatusComplete || est2.Total == nil || est4.Total == nil {
+		t.Fatalf("expected complete estimates, got est2=%+v est4=%+v", est2, est4)
+	}
+	if math.Abs(est4.Total.Kcal-est2.Total.Kcal*2) > 0.1 {
+		t.Fatalf("expected total kcal to double (2->4): %v vs %v", est2.Total.Kcal, est4.Total.Kcal)
+	}
+	if est4.PerServing.Kcal != est2.PerServing.Kcal {
+		t.Fatalf("expected perServing unchanged: %v vs %v", est2.PerServing.Kcal, est4.PerServing.Kcal)
+	}
+	foundAvailAssumption := false
+	for _, a := range est2.Assumptions {
+		if strings.Contains(a, "carb không gồm chất xơ") {
+			foundAvailAssumption = true
+			break
+		}
+	}
+	if !foundAvailAssumption {
+		t.Fatalf("expected available carb assumption, got %v", est2.Assumptions)
+	}
 
-	// recipe_risk must NOT block input totals in macro-run014 input-totals mode.
-	recRisk := catalog.Recipe{
-		ID:              "rec-risky",
-		DefaultServings: 2,
+	// Seasoning-only recipe (0 calculated main ingredients).
+	recSeason := catalog.Recipe{
+		ID:              "rec-season",
+		DefaultServings: 3,
 		Ingredients: []catalog.RecipeIngredient{
-			{ID: "line-1", IngredientID: "ing-rice", DisplayName: "Gạo tẻ", Quantity: floatPtr(100), Unit: "g", Role: catalog.RoleMain},
+			{ID: "se-1", IngredientID: "ing-rice", DisplayName: "Gạo tẻ", Unit: "g", Role: catalog.RoleMain},
+			{ID: "se-2", IngredientID: "ing-sugar", DisplayName: "Đường", Quantity: floatPtr(10), Unit: "g", Role: catalog.RoleRequiredSeasoning},
 		},
 	}
-	estRisk := b.CalculateWithFlags(recRisk, ingMap, 2, flags)
-	if estRisk.Status != StatusInsufficientData {
-		t.Fatalf("rec-risky without sidecar lineState should stay insufficient_data (unknown state), got %+v", estRisk)
+	estS := b.CalculateWithFlags(recSeason, nil, 3, flagsOn)
+	if !estS.SeasoningOrOptionalOnly || estS.CalculatedMainCount != 0 || estS.TotalMainCount != 1 {
+		t.Fatalf("expected seasoningOrOptionalOnly=true, got %+v", estS)
 	}
-
-	cases := []struct {
-		name string
-		rec  catalog.Recipe
-	}{
-		{
-			name: "line_exception_shared_group",
-			rec: catalog.Recipe{
-				ID:              "rec-line-risk",
-				DefaultServings: 2,
-				Ingredients: []catalog.RecipeIngredient{
-					{ID: "line-risky", IngredientID: "ing-oil", DisplayName: "Dầu ăn", Quantity: floatPtr(1), Unit: "thia-canh", Role: catalog.RoleRequiredSeasoning},
-				},
-			},
-		},
-		{
-			name: "multi_reason_frying_plus_shared_group_stays_blocked",
-			rec: catalog.Recipe{
-				ID:              "rec-multi",
-				DefaultServings: 1,
-				Ingredients: []catalog.RecipeIngredient{
-					{ID: "line-multi-exc", IngredientID: "ing-oil", DisplayName: "Dầu ăn", Quantity: floatPtr(100), Unit: "g", Role: catalog.RoleMain},
-				},
-			},
-		},
-		{
-			name: "review_required_profile",
-			rec: catalog.Recipe{
-				ID:              "rec-rev",
-				DefaultServings: 1,
-				Ingredients: []catalog.RecipeIngredient{
-					{ID: "", IngredientID: "ing-review", DisplayName: "Nước mắm", Quantity: floatPtr(10), Unit: "g", Role: catalog.RoleMain},
-				},
-			},
-		},
-		{
-			name: "pending_conversion",
-			rec: catalog.Recipe{
-				ID:              "rec-pend",
-				DefaultServings: 1,
-				Ingredients: []catalog.RecipeIngredient{
-					{ID: "", IngredientID: "ing-oil", DisplayName: "Dầu ăn", Quantity: floatPtr(1), Unit: "thia-ca-phe", Role: catalog.RoleMain},
-				},
-			},
-		},
-		{
-			name: "no_name_fallback_e500b_pending",
-			rec: catalog.Recipe{
-				ID:              "rec-namefb",
-				DefaultServings: 1,
-				Ingredients: []catalog.RecipeIngredient{
-					{ID: "", IngredientID: "ing-oil", DisplayName: "Dầu ăn", Quantity: floatPtr(10), Unit: "ml", Role: catalog.RoleMain},
-				},
-			},
-		},
+	if estS.Total == nil || math.Abs(estS.Total.Kcal-38.7) > 0.1 {
+		t.Fatalf("expected total kcal 38.7, got %+v", estS.Total)
 	}
-
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			est := b.CalculateWithFlags(tc.rec, ingMap, tc.rec.DefaultServings, flags)
-			if est.Status != StatusInsufficientData || est.Total != nil || est.PerServing != nil {
-				t.Fatalf("%s: expected hidden insufficient_data, got %+v", tc.name, est)
-			}
-			if est.ScopeLabel != InputTotalsLabelNoData {
-				t.Fatalf("%s: expected scopeLabel %q, got %q", tc.name, InputTotalsLabelNoData, est.ScopeLabel)
-			}
-		})
-	}
-
-	// Verify ineligible profiles (null macro, bad basis) were never indexed.
-	if _, ok := b.lookupProfile("ing-null-macro", "raw"); ok {
-		t.Fatalf("null-macro profile must not be indexed")
-	}
-	if _, ok := b.lookupProfile("ing-bad-basis", "raw"); ok {
-		t.Fatalf("bad-basis profile must not be indexed")
-	}
-	// Verify blocked conversion was never indexed.
-	var dummy bool
-	prof := b.profilesByIDState[profileKey{appID: "ing-oil", state: "processed"}]
-	if _, ok := b.convertToGrams(1, "qua", "ing-blocked-conv", "raw", prof, true, &dummy); ok {
-		t.Fatalf("blocked conversion must never be used")
-	}
-}
-
-func TestMVPBundleInputTotalsNewRules(t *testing.T) {
-	b := sampleBundle()
-	ingMap := sampleIngMap()
-	flags := MVPFlags{Enabled: true, AllowCandidates: true}
-
-	t.Run("frying_oil_only_exception_is_unblocked_and_counted_full", func(t *testing.T) {
-		rec := catalog.Recipe{
-			ID:              "rec-fry",
-			DefaultServings: 2,
-			Ingredients: []catalog.RecipeIngredient{
-				{ID: "line-frying-only", IngredientID: "ing-oil", DisplayName: "Dầu ăn", Quantity: floatPtr(100), Unit: "g", Role: catalog.RoleMain},
-			},
-		}
-		est := b.CalculateWithFlags(rec, ingMap, 2, flags)
-		if est.Status != StatusComplete || est.Total == nil || math.Abs(est.Total.Kcal-884.0) > 0.1 {
-			t.Fatalf("expected frying oil full kcal=884, got %+v", est)
-		}
-		if est.ScopeLabel != InputTotalsLabelComplete {
-			t.Fatalf("expected scopeLabel %q, got %q", InputTotalsLabelComplete, est.ScopeLabel)
-		}
-	})
-
-	t.Run("optional_with_valid_qty_included_and_recorded", func(t *testing.T) {
-		rec := catalog.Recipe{
-			ID:              "rec-opt",
-			DefaultServings: 2,
-			Ingredients: []catalog.RecipeIngredient{
-				{ID: "", IngredientID: "ing-rice", DisplayName: "Gạo tẻ", Quantity: floatPtr(100), Unit: "g", Role: catalog.RoleMain},
-				{ID: "", IngredientID: "ing-oil", DisplayName: "Dầu ăn", Quantity: floatPtr(1), Unit: "thia-canh", Role: catalog.RoleOptional},
-			},
-		}
-		est := b.CalculateWithFlags(rec, ingMap, 2, flags)
-		if est.Status != StatusComplete || est.CalculatedLineCount != 2 || est.TotalLineCount != 2 {
-			t.Fatalf("expected complete 2/2 including optional, got %+v", est)
-		}
-		if len(est.IncludedOptionalItems) != 1 || est.IncludedOptionalItems[0] != "Dầu ăn" {
-			t.Fatalf("expected includedOptionalItems=[Dầu ăn], got %+v", est.IncludedOptionalItems)
-		}
-		if math.Abs(est.Total.Kcal-485.2) > 0.1 {
-			t.Fatalf("expected total kcal=485.2, got %+v", est.Total)
-		}
-	})
-
-	t.Run("seasoning_only_flags_separately", func(t *testing.T) {
-		rec := catalog.Recipe{
-			ID:              "rec-seas",
-			DefaultServings: 2,
-			Ingredients: []catalog.RecipeIngredient{
-				{ID: "", IngredientID: "ing-oil", DisplayName: "Dầu ăn", Quantity: floatPtr(1), Unit: "thia-canh", Role: catalog.RoleRequiredSeasoning},
-			},
-		}
-		est := b.CalculateWithFlags(rec, ingMap, 2, flags)
-		if !est.SeasoningOrOptionalOnly || est.CalculatedMainCount != 0 || est.CalculatedLineCount != 1 {
-			t.Fatalf("expected SeasoningOrOptionalOnly=true, got %+v", est)
-		}
-	})
-
-	t.Run("missing_main_sets_partial_scope_label", func(t *testing.T) {
-		rec := catalog.Recipe{
-			ID:              "rec-miss",
-			DefaultServings: 2,
-			Ingredients: []catalog.RecipeIngredient{
-				{ID: "", IngredientID: "ing-rice", DisplayName: "Gạo tẻ", Quantity: floatPtr(100), Unit: "g", Role: catalog.RoleMain},
-				{ID: "", IngredientID: "ing-oil", DisplayName: "Dầu ăn", Quantity: floatPtr(1), Unit: "thia-canh", Role: catalog.RoleRequiredSeasoning},
-				{ID: "", IngredientID: "ing-missing", DisplayName: "Thịt bò", Quantity: nil, Unit: "", Role: catalog.RoleMain},
-			},
-		}
-		est := b.CalculateWithFlags(rec, ingMap, 2, flags)
-		if est.Status != StatusPartial || est.MissingMainCount != 1 || est.TotalMainCount != 2 || est.CalculatedMainCount != 1 {
-			t.Fatalf("expected partial with missing main 1/2, got %+v", est)
-		}
-		if est.ScopeLabel != InputTotalsLabelPartial {
-			t.Fatalf("expected scopeLabel %q, got %q", InputTotalsLabelPartial, est.ScopeLabel)
-		}
-	})
-
-	t.Run("invalid_default_servings_does_not_fabricate_per_serving", func(t *testing.T) {
-		rec := catalog.Recipe{
-			ID:              "rec-exp",
-			DefaultServings: 0,
-			Ingredients: []catalog.RecipeIngredient{
-				{ID: "rec-exp-line-1", IngredientID: "ing-rice", DisplayName: "Gạo tẻ", Quantity: floatPtr(100), Unit: "g", Role: catalog.RoleMain},
-			},
-		}
-		est := b.CalculateWithFlags(rec, ingMap, 2, flags)
-		if est.Total == nil || est.PerServing != nil {
-			t.Fatalf("expected total present and perServing=nil when DefaultServings<=0, got %+v", est)
-		}
-	})
-
-	t.Run("editing_cooking_steps_keeps_input_totals_identical", func(t *testing.T) {
-		rec1 := catalog.Recipe{
-			ID:              "rec-exp",
-			DefaultServings: 2,
-			Ingredients: []catalog.RecipeIngredient{
-				{ID: "rec-exp-line-1", IngredientID: "ing-rice", DisplayName: "Gạo tẻ", Quantity: floatPtr(100), Unit: "g", Role: catalog.RoleMain},
-			},
-			Steps: []catalog.CookingStep{{Order: 1, Instruction: "Luộc gạo"}},
-		}
-		rec2 := rec1
-		rec2.Steps = []catalog.CookingStep{{Order: 1, Instruction: "Chiên ngập dầu 500 ml rồi bỏ bã"}}
-		e1 := b.CalculateWithFlags(rec1, ingMap, 2, flags)
-		e2 := b.CalculateWithFlags(rec2, ingMap, 2, flags)
-		if e1.Total.Kcal != e2.Total.Kcal || e1.Status != e2.Status {
-			t.Fatalf("cooking step edit changed input totals: %+v vs %+v", e1, e2)
-		}
-	})
-
-	t.Run("editing_ingredient_quantity_invalidates_sidecar_hash", func(t *testing.T) {
-		rec := catalog.Recipe{
-			ID:              "rec-exp",
-			DefaultServings: 2,
-			Ingredients: []catalog.RecipeIngredient{
-				{ID: "rec-exp-line-1", IngredientID: "ing-rice", DisplayName: "Gạo tẻ", Quantity: floatPtr(150), Unit: "g", Role: catalog.RoleMain},
-			},
-		}
-		est := b.CalculateWithFlags(rec, ingMap, 2, flags)
-		if est.Status != StatusInsufficientData || est.Total != nil {
-			t.Fatalf("expected hash mismatch to reject changed quantity, got %+v", est)
-		}
-	})
 }
 
 func TestRealMacroRun014DatasetIntegration(t *testing.T) {
@@ -642,7 +415,6 @@ func TestRealMacroRun014DatasetIntegration(t *testing.T) {
 		t.Fatalf("open seed: %v", err)
 	}
 	defer f.Close()
-	reader := f
 	var gz *gzip.Reader
 	if strings.HasSuffix(seedPath, ".gz") {
 		gz, err = gzip.NewReader(f)
@@ -650,7 +422,6 @@ func TestRealMacroRun014DatasetIntegration(t *testing.T) {
 			t.Fatalf("gzip reader: %v", err)
 		}
 		defer gz.Close()
-		_ = reader
 	}
 
 	var seed struct {
@@ -671,138 +442,126 @@ func TestRealMacroRun014DatasetIntegration(t *testing.T) {
 		ingMap[ing.ID] = ing
 	}
 
-	// Flags OFF: must never expose unverified candidate data.
-	var (
-		offComplete, offPartial, offInsuff   int
-		onComplete, onPartial, onInsuff      int
-		fullAllLines, fullRequired, fullMain int
-		atLeastOneMain, atLeastOneAny        int
-		seasoningOnly                        int
-		fryingUnblocked                      int
-	)
-	flagsOff := MVPFlags{Enabled: false, AllowCandidates: false}
 	flagsOn := MVPFlags{Enabled: true, AllowCandidates: true}
+	var (
+		complete, partial, insuff      int
+		fullMain, atLeastOneMain       int
+		lineCalc, lineExc, lineMissQty int
+		lineMissProf, lineMissConv     int
+	)
+	sampleIDs := map[string]bool{
+		"rec-05aa459a9293": true,
+		"rec-9efb93c97568": true,
+		"rec-de1c200aed4d": true,
+		"rec-26f8f8e14978": true,
+		"rec-e836a102bb55": true,
+	}
 
 	for _, rec := range seed.Recipes {
-		offEst := b.CalculateWithFlags(rec, ingMap, rec.DefaultServings, flagsOff)
-		switch offEst.Status {
+		est := b.CalculateWithFlags(rec, ingMap, rec.DefaultServings, flagsOn)
+		switch est.Status {
 		case StatusComplete:
-			offComplete++
+			complete++
 		case StatusPartial:
-			offPartial++
+			partial++
 		default:
-			offInsuff++
+			insuff++
 		}
-		if offEst.IsUnverifiedCandidate {
-			t.Fatalf("flagsOff exposed unverified candidate on %s", rec.ID)
-		}
-
-		onEst := b.CalculateWithFlags(rec, ingMap, rec.DefaultServings, flagsOn)
-		switch onEst.Status {
-		case StatusComplete:
-			onComplete++
-		case StatusPartial:
-			onPartial++
-		default:
-			onInsuff++
-		}
-
-		if onEst.CalculatedLineCount > 0 {
-			atLeastOneAny++
-		}
-		if onEst.CalculatedMainCount > 0 {
-			atLeastOneMain++
-		}
-		if onEst.SeasoningOrOptionalOnly && onEst.CalculatedLineCount > 0 {
-			seasoningOnly++
-		}
-		if onEst.TotalMainCount > 0 && onEst.CalculatedMainCount == onEst.TotalMainCount {
+		if est.TotalMainCount > 0 && est.CalculatedMainCount == est.TotalMainCount {
 			fullMain++
 		}
-		if onEst.TotalLineCount > 0 && onEst.CalculatedLineCount == onEst.TotalLineCount {
-			fullAllLines++
+		if est.CalculatedMainCount > 0 {
+			atLeastOneMain++
 		}
-		// Check required (non-optional) lines completeness against uncalculatedItems?
-		// Better: count how many non-optional lines exist and verify via helper logic.
-		reqTotal := 0
-		for _, l := range rec.Ingredients {
-			if l.Role != catalog.RoleOptional {
-				reqTotal++
-			}
-		}
-		if reqTotal > 0 {
-			// Check if any uncalculated item belongs to non-optional line:
-			allReqOK := true
-			for idx, line := range rec.Ingredients {
-				if line.Role == catalog.RoleOptional {
-					continue
-				}
-				lineID := line.ID
-				if lineID == "" {
-					lineID = rec.ID + "-ing-" + string(rune(0))
-				}
-				_ = idx
-				_ = lineID
-				allReqOK = false
-				break
-			}
-			_ = allReqOK
-		}
-		// Count frying-oil recipes that got unblocked (has FRYING_OIL_RETENTION_UNKNOWN exception).
-		for idx, line := range rec.Ingredients {
-			lineOrder := idx + 1
-			lineID := line.ID
-			if lineID == "" {
-				lineID = rec.ID + "-ing-" + itoaSimple(lineOrder)
-			}
-			if exc, ok := b.LineExceptions[lineID]; ok && isPostCookRetentionReason(exc.Reason) && filterPostCookExceptionReasons(exc.Reason) == "" {
-				fryingUnblocked++
-				break
+		lineCalc += est.CalculatedLineCount
+		for _, u := range est.UncalculatedItems {
+			switch {
+			case hasAnySuffix(u, exceptionLabelSuffixes):
+				lineExc++
+			case strings.Contains(u, "(thiếu định lượng hoặc đơn vị)"):
+				lineMissQty++
+			case strings.Contains(u, "(thiếu hồ sơ dinh dưỡng)"):
+				lineMissProf++
+			case strings.Contains(u, "(chưa có quy đổi hợp lệ cho"):
+				lineMissConv++
+			default:
+				t.Fatalf("unexpected uncalculated reason on %s: %q", rec.ID, u)
 			}
 		}
 
-		if onEst.Total != nil || onEst.PerServing != nil {
-			if !onEst.IsUnverifiedCandidate || onEst.VerificationStatus != "unverified" || onEst.DisplayLabel != UnverifiedCandidateLabel {
-				t.Fatalf("recipe %s returned numbers without unverified candidate metadata: %+v", rec.ID, onEst)
+		if sampleIDs[rec.ID] {
+			var totK, perK float64
+			if est.Total != nil {
+				totK = est.Total.Kcal
 			}
-			if rec.ID == "rec-05aa459a9293" || rec.ID == "rec-9efb93c97568" || rec.ID == "rec-4115eab35340" || rec.ID == "rec-de1c200aed4d" {
-				// Check 2 -> 4 servings scaling on key recipes.
-				est2 := b.CalculateWithFlags(rec, ingMap, 2, flagsOn)
-				est4 := b.CalculateWithFlags(rec, ingMap, 4, flagsOn)
-				if est2.Total == nil || est4.Total == nil || est2.PerServing == nil || est4.PerServing == nil {
-					t.Fatalf("scaling failed on %s", rec.ID)
-				}
-				if math.Abs(est4.Total.Kcal-est2.Total.Kcal*2) > 0.2 {
-					t.Fatalf("recipe %s total kcal did not double (2->4): %v vs %v", rec.ID, est2.Total.Kcal, est4.Total.Kcal)
-				}
-				if math.Abs(est4.PerServing.Kcal-est2.PerServing.Kcal) > 0.1 {
-					t.Fatalf("recipe %s perServing kcal drifted (2->4): %v vs %v", rec.ID, est2.PerServing.Kcal, est4.PerServing.Kcal)
-				}
-				t.Logf("KEY %s (%s): status=%s scope=%q counts=%d/%d main=%d/%d opt=%v total2=%+v per2=%+v",
-					rec.ID, rec.Title, est2.Status, est2.ScopeLabel,
-					est2.CalculatedLineCount, est2.TotalLineCount, est2.CalculatedMainCount, est2.TotalMainCount,
-					est2.IncludedOptionalItems, est2.Total, est2.PerServing)
+			if est.PerServing != nil {
+				perK = est.PerServing.Kcal
 			}
+			t.Logf("SAMPLE %s (%s): status=%s lines=%d/%d main=%d/%d seasoningOnly=%v totalKcal=%.1f perKcal=%.1f servings=%d sources=%d",
+				rec.ID, rec.Title, est.Status, est.CalculatedLineCount, est.TotalLineCount,
+				est.CalculatedMainCount, est.TotalMainCount, est.SeasoningOrOptionalOnly,
+				totK, perK, est.Servings, len(est.Sources))
 		}
 	}
 
-	_ = fullRequired
-	t.Logf("seed recipes=%d | flagsOff: complete=%d partial=%d insufficient_data=%d | flagsOn: complete=%d partial=%d insufficient_data=%d",
-		len(seed.Recipes), offComplete, offPartial, offInsuff, onComplete, onPartial, onInsuff)
-	t.Logf("nested input-totals: fullAllLines=%d fullMain=%d atLeastOneMain=%d atLeastOneAny=%d seasoningOrOptionalOnly=%d recipesWithUnblockedFryingOil=%d",
-		fullAllLines, fullMain, atLeastOneMain, atLeastOneAny, seasoningOnly, fryingUnblocked)
+	t.Logf("RECIPES=%d | complete=%d partial=%d insufficient_data=%d | fullMain=%d atLeastOneMain=%d",
+		len(seed.Recipes), complete, partial, insuff, fullMain, atLeastOneMain)
+	t.Logf("LINES | calc=%d exc=%d missingQtyUnit=%d missingProfile=%d missingConv=%d",
+		lineCalc, lineExc, lineMissQty, lineMissProf, lineMissConv)
 }
 
-func itoaSimple(n int) string {
-	if n == 0 {
-		return "0"
+// exceptionLabelSuffixes are the user-facing reasons produced for excluded (exception) lines.
+var exceptionLabelSuffixes = []string{
+	"(lượng dùng chung cho nhiều nguyên liệu)",
+	"(có nguyên liệu thay thế)",
+	"(chưa rõ phần ăn được)",
+	"(lượng ghi theo khoảng)",
+	"(nguyên liệu đã nấu chín)",
+	"(chưa đủ dữ liệu để tính)",
+}
+
+func hasAnySuffix(s string, suffixes []string) bool {
+	for _, suffix := range suffixes {
+		if strings.HasSuffix(s, suffix) {
+			return true
+		}
 	}
-	var buf [20]byte
-	i := len(buf)
-	for n > 0 {
-		i--
-		buf[i] = byte('0' + n%10)
-		n /= 10
+	return false
+}
+
+func TestExceptionReasonLabel(t *testing.T) {
+	cases := map[string]string{
+		"shared_group_amount: lượng dùng chung chưa phân bổ.":                         "lượng dùng chung cho nhiều nguyên liệu",
+		"alternative_ingredient: có phương án thay thế trong công thức.":              "có nguyên liệu thay thế",
+		"Rà soát mass_overrides (whole_or_shell_basis_with_mass): Khối lượng cả con.": "chưa rõ phần ăn được",
+		"Rà soát mass_overrides (edible_portion): cần tỷ lệ.":                         "chưa rõ phần ăn được",
+		"Rà soát mass_overrides (range_embedded_mass): Khoảng khối lượng.":            "lượng ghi theo khoảng",
+		"cooked_input":                                                  "nguyên liệu đã nấu chín",
+		"shared_group_amount: x; cooked_input":                          "lượng dùng chung cho nhiều nguyên liệu",
+		"state_ambiguous: dòng có phương án thay thế":                   "chưa đủ dữ liệu để tính",
+		"herb_mismatch_basil: ghi 'Rau húng quế', không phải lá bạc hà": "chưa đủ dữ liệu để tính",
 	}
-	return string(buf[i:])
+	for reason, want := range cases {
+		if got := exceptionReasonLabel(reason); got != want {
+			t.Fatalf("exceptionReasonLabel(%q) = %q, want %q", reason, got, want)
+		}
+	}
+}
+
+func TestNilBundleWithFlagsOnReturnsInsufficientData(t *testing.T) {
+	rec := catalog.Recipe{
+		ID:              "rec-nil",
+		DefaultServings: 2,
+		Ingredients: []catalog.RecipeIngredient{
+			{ID: "rec-nil-1", IngredientID: "ing-rice", DisplayName: "Gạo tẻ", Quantity: floatPtr(100), Unit: "g", Role: catalog.RoleMain},
+		},
+	}
+	var b *MVPBundle
+	est := b.CalculateWithFlags(rec, nil, 2, MVPFlags{Enabled: true, AllowCandidates: true})
+	if est.Status != StatusInsufficientData {
+		t.Fatalf("expected insufficient_data with nil bundle, got %s", est.Status)
+	}
+	if est.Total != nil || est.PerServing != nil {
+		t.Fatalf("expected no macro numbers with nil bundle, got total=%+v per=%+v", est.Total, est.PerServing)
+	}
 }

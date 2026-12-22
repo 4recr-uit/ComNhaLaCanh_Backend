@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"comnhalacanh-backend/internal/catalog"
+	"comnhalacanh-backend/internal/nutrition"
 	"comnhalacanh-backend/internal/recommendation"
 )
 
@@ -196,4 +197,65 @@ func TestServiceReplyStreamDeltasAndFallback(t *testing.T) {
 			t.Fatalf("resp %+v, err %v", resp, err)
 		}
 	})
+}
+
+func TestLocalGroundedClientNutritionMessages(t *testing.T) {
+	client := NewLocalGroundedClient()
+	rec := &catalog.Recipe{ID: "rec-1", Title: "Canh thử", DefaultServings: 2}
+	calc := &CalculationSummary{RecipeID: "rec-1", Servings: 2, Group: recommendation.GroupCookNow}
+
+	// Partial with missing main ingredient: mentions X/Y and missing main, never "tùy khẩu vị".
+	replyPartial, err := client.Generate(context.Background(), InferenceInput{
+		UserMessage:   "Món này bao nhiêu calo?",
+		FocusedRecipe: rec,
+		Calculation:   calc,
+		Nutrition: &nutrition.Estimate{
+			Status:              nutrition.StatusPartial,
+			Servings:            2,
+			PerServing:          &nutrition.MacroMetrics{Kcal: 120, ProteinG: 5, CarbsG: 10, FatG: 6},
+			CalculatedLineCount: 2,
+			TotalLineCount:      5,
+			CalculatedMainCount: 1,
+			TotalMainCount:      3,
+			MissingMainCount:    2,
+			UncalculatedItems:   []string{"Cá lóc (chưa có quy đổi)"},
+		},
+	})
+	if err != nil {
+		t.Fatalf("Generate partial: %v", err)
+	}
+	if !strings.Contains(replyPartial.ReplyText, "2/5") || !strings.Contains(replyPartial.ReplyText, "2/3") {
+		t.Fatalf("expected X/Y and missing main counts in %q", replyPartial.ReplyText)
+	}
+	if strings.Contains(replyPartial.ReplyText, "tùy khẩu vị") {
+		t.Fatalf("partial reply must not claim missing items are optional: %q", replyPartial.ReplyText)
+	}
+
+	// Seasoning-only (0 main ingredients calculated): must NOT quote dish kcal.
+	replySeason, err := client.Generate(context.Background(), InferenceInput{
+		UserMessage:   "Cho mình xem kcal món này",
+		FocusedRecipe: rec,
+		Calculation:   calc,
+		Nutrition: &nutrition.Estimate{
+			Status:                  nutrition.StatusPartial,
+			Servings:                2,
+			PerServing:              &nutrition.MacroMetrics{Kcal: 5.3, ProteinG: 0.2, CarbsG: 1.0, FatG: 0},
+			CalculatedLineCount:     1,
+			TotalLineCount:          7,
+			CalculatedMainCount:     0,
+			TotalMainCount:          2,
+			MissingMainCount:        2,
+			SeasoningOrOptionalOnly: true,
+			UncalculatedItems:       []string{"Rong mứt"},
+		},
+	})
+	if err != nil {
+		t.Fatalf("Generate seasoningOnly: %v", err)
+	}
+	if strings.Contains(replySeason.ReplyText, "5,3") || strings.Contains(replySeason.ReplyText, "5.3") {
+		t.Fatalf("seasoningOnly reply must NOT state dish kcal: %q", replySeason.ReplyText)
+	}
+	if !strings.Contains(replySeason.ReplyText, "1/7") || !strings.Contains(replySeason.ReplyText, "2/2") {
+		t.Fatalf("expected counts in seasoningOnly reply: %q", replySeason.ReplyText)
+	}
 }

@@ -44,6 +44,7 @@ func NewHandler(cfg ServerConfig) http.Handler {
 		chatClient = chat.NewLocalGroundedClient()
 	}
 	chatSvc := chat.NewService(cfg.Store, engine, chatClient)
+	chatSvc.SetNutrition(cfg.NutritionBundle, cfg.NutritionFlags)
 	h := NewHandlers(cfg.Store, engine, chatSvc)
 	h.logger = logger
 	h.nutritionBundle = cfg.NutritionBundle

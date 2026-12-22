@@ -959,6 +959,19 @@ components:
               name: { type: string }
               version: { type: string }
         message: { type: string }
+        verificationStatus: { type: string }
+        isUnverifiedCandidate: { type: boolean }
+        displayLabel: { type: string }
+        calculatedLineCount: { type: integer }
+        totalLineCount: { type: integer }
+        calculatedMainCount: { type: integer }
+        totalMainCount: { type: integer }
+        missingMainCount: { type: integer }
+        includedOptionalItems:
+          type: array
+          items: { type: string }
+        seasoningOrOptionalOnly: { type: boolean }
+        scopeLabel: { type: string }
 
     OfflineScalingBasis:
       type: object

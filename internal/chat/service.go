@@ -83,9 +83,11 @@ type Response struct {
 
 // Service coordinates catalog lookup, Go recommendation/nutrition computation, and model inference.
 type Service struct {
-	store  catalog.Store
-	engine *recommendation.Engine
-	client InferenceClient
+	store           catalog.Store
+	engine          *recommendation.Engine
+	client          InferenceClient
+	nutritionBundle *nutrition.MVPBundle
+	nutritionFlags  nutrition.MVPFlags
 }
 
 // NewService creates a chat Service.
@@ -95,6 +97,12 @@ func NewService(store catalog.Store, engine *recommendation.Engine, client Infer
 		engine: engine,
 		client: client,
 	}
+}
+
+// SetNutrition configures the shared macro-bundle/v3 calculator and feature flags for chat replies.
+func (s *Service) SetNutrition(bundle *nutrition.MVPBundle, flags nutrition.MVPFlags) {
+	s.nutritionBundle = bundle
+	s.nutritionFlags = flags
 }
 
 // Reply validates the request, computes authoritative Go data, invokes InferenceClient,
@@ -209,7 +217,12 @@ func (s *Service) reply(ctx context.Context, req Request, onDelta func(string) e
 			UnknownItems:   match.UnknownItems,
 			SeasoningNotes: match.SeasoningNotes,
 		}
-		est := nutrition.Calculate(rec, detail, servings)
+		var est nutrition.Estimate
+		if s.nutritionFlags.Enabled {
+			est = s.nutritionBundle.CalculateWithFlags(rec, detail, servings, s.nutritionFlags)
+		} else {
+			est = nutrition.Calculate(rec, detail, servings)
+		}
 		nutritionEst = &est
 	} else if len(req.Pantry) > 0 {
 		recResp, err := s.engine.Recommend(ctx, recommendation.Request{
