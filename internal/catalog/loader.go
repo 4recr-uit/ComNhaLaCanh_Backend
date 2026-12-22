@@ -14,6 +14,7 @@ import (
 var (
 	ErrInvalidDataset = errors.New("invalid dataset")
 	ErrInvalidCursor  = errors.New("invalid cursor")
+	ErrInvalidScope   = errors.New("invalid search scope")
 	ErrNotFound       = errors.New("not found")
 )
 

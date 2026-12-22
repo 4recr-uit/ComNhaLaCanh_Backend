@@ -172,6 +172,66 @@ func TestHTTPContracts_SuccessAndErrors(t *testing.T) {
 	}
 }
 
+func TestHTTPContracts_RecipeSearchScopeAndPagination(t *testing.T) {
+	handler := setupTestServer(t, nil, 0)
+
+	// Default scope=auto matches title for "thit kho" and returns matchedScope + matchStage + rankKey.
+	req := httptest.NewRequest(http.MethodGet, "/v1/recipes?q=thit%20kho&sort=editorial&pageSize=20", nil)
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /v1/recipes?q=thit+kho = %d: %s", rec.Code, rec.Body.String())
+	}
+	var p catalog.RecipePage
+	if err := json.Unmarshal(rec.Body.Bytes(), &p); err != nil {
+		t.Fatalf("decode page: %v", err)
+	}
+	if p.MatchedScope != catalog.SearchScopeTitle || p.MatchStage != catalog.SearchStageStrictTitle || p.Total != 1 || p.Items[0].ID != "thit-kho-trung" || p.Items[0].RankKey == "" {
+		t.Fatalf("unexpected thit kho page: %+v", p)
+	}
+
+	// Auto fallback to ingredient for "nuoc dua" (must exclude dau-hu whose summary contains "đưa cơm").
+	req = httptest.NewRequest(http.MethodGet, "/v1/recipes?q=nuoc%20dua", nil)
+	rec = httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /v1/recipes?q=nuoc+dua = %d: %s", rec.Code, rec.Body.String())
+	}
+	p = catalog.RecipePage{}
+	if err := json.Unmarshal(rec.Body.Bytes(), &p); err != nil {
+		t.Fatalf("decode page: %v", err)
+	}
+	if p.MatchedScope != catalog.SearchScopeIngredient || p.MatchStage != catalog.SearchStageStrictIngredient || p.Total != 1 || p.Items[0].ID != "thit-kho-trung" {
+		t.Fatalf("unexpected nuoc dua page: %+v", p)
+	}
+
+	// Explicit scope=title for "nuoc dua" must return 0.
+	req = httptest.NewRequest(http.MethodGet, "/v1/recipes?q=nuoc%20dua&scope=title", nil)
+	rec = httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /v1/recipes?scope=title = %d", rec.Code)
+	}
+	p = catalog.RecipePage{}
+	_ = json.Unmarshal(rec.Body.Bytes(), &p)
+	if p.Total != 0 || p.MatchedScope != "" || p.MatchStage != "" {
+		t.Fatalf("expected empty title match for nuoc dua, got %+v", p)
+	}
+
+	// Invalid scope -> 400 INVALID_INPUT with fieldErrors.scope.
+	req = httptest.NewRequest(http.MethodGet, "/v1/recipes?q=thit&scope=summary", nil)
+	rec = httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for invalid scope, got %d", rec.Code)
+	}
+	var errEnv ErrorEnvelope
+	_ = json.Unmarshal(rec.Body.Bytes(), &errEnv)
+	if errEnv.Error.Code != CodeInvalidInput || errEnv.Error.FieldErrors["scope"] == "" {
+		t.Fatalf("unexpected invalid scope envelope: %+v", errEnv)
+	}
+}
+
 func TestHTTPContracts_RateLimitAndChatFailures(t *testing.T) {
 	// Health endpoints must not be rate-limited or consume user quota.
 	limited := setupTestServer(t, nil, 1)

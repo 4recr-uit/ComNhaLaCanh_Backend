@@ -1,0 +1,62 @@
+{
+  "version": "v1",
+  "description": "Independent ground-truth search evaluation dataset for Vietnamese recipe search (35-recipe fixture).",
+  "queries": [
+    { "id": "exact-thit-kho-trung", "group": "A_exact_title", "query": "thịt kho trứng", "scope": "auto", "expectedScope": "title", "expectedTop": "thit-kho-trung", "relevant": ["thit-kho-trung", "thit-ba-chi-kho-trung"], "forbidden": ["thit-kho-tau", "thit-bo-kho", "ga-kho-me"] },
+    { "id": "exact-bo-kho", "group": "A_exact_title", "query": "bò kho", "scope": "auto", "expectedScope": "title", "expectedTop": "bo-kho", "relevant": ["bo-kho", "bap-bo-kho-gung"], "forbidden": ["bo-xao-bo-toi", "ca-ri-bo", "thit-bo-kho", "bot-chien"] },
+    { "id": "exact-ca-kho", "group": "A_exact_title", "query": "cá kho", "scope": "auto", "expectedScope": "title", "expectedTop": "ca-kho", "relevant": ["ca-kho", "ca-ro-kho-gung", "ca-loc-kho-to"], "forbidden": ["ca-tim-kho", "canh-hau", "ca-ri-bo", "canh-kho-qua"] },
+    { "id": "exact-trung-chien", "group": "A_exact_title", "query": "trứng chiên", "scope": "auto", "expectedScope": "title", "expectedTop": "trung-chien", "relevant": ["trung-chien"], "forbidden": ["thit-kho-trung"] },
+    { "id": "exact-thit-kho-tieu", "group": "A_exact_title", "query": "thịt kho tiêu", "scope": "auto", "expectedScope": "title", "expectedTop": "thit-kho-tieu", "relevant": ["thit-kho-tieu"], "forbidden": ["thit-kho-trung", "thit-bo-kho"] },
+    { "id": "exact-thit-kho", "group": "A_exact_title", "query": "thịt kho", "scope": "auto", "expectedScope": "title", "expectedTop": "thit-kho", "relevant": ["thit-kho", "thit-kho-trung", "thit-kho-tau", "thit-kho-tieu", "thit-kho-chua-ngot", "thit-kho-gung", "thit-kho-sa-ot", "thit-kho-mang", "thit-kho-cu-cai", "thit-ba-chi-kho-trung", "thit-bam-kho-quet", "thit-ga-kho-gung"], "forbidden": ["ga-kho-me", "ca-ri-bo", "bo-xao-bo-toi", "canh-khoai-mo-thit", "thit-bo-kho", "canh-kho-qua"] },
+
+    { "id": "unacc-thit-kho", "group": "B_unaccented", "query": "thit kho", "scope": "auto", "expectedScope": "title", "expectedTop": "thit-kho", "relevant": ["thit-kho", "thit-kho-trung", "thit-kho-tau", "thit-kho-tieu", "thit-kho-chua-ngot", "thit-kho-gung", "thit-kho-sa-ot", "thit-kho-mang", "thit-kho-cu-cai", "thit-ba-chi-kho-trung", "thit-bam-kho-quet", "thit-ga-kho-gung"], "forbidden": ["ga-kho-me", "ca-ri-bo", "bo-xao-bo-toi", "canh-khoai-mo-thit", "thit-bo-kho", "canh-kho-qua"] },
+    { "id": "unacc-bo-kho", "group": "B_unaccented", "query": "bo kho", "scope": "auto", "expectedScope": "title", "expectedTop": "bo-kho", "relevant": ["bo-kho", "bap-bo-kho-gung"], "forbidden": ["bo-xao-bo-toi", "ca-ri-bo", "thit-bo-kho", "bot-chien"] },
+    { "id": "unacc-ca-kho", "group": "B_unaccented", "query": "ca kho", "scope": "auto", "expectedScope": "title", "expectedTop": "ca-kho", "relevant": ["ca-kho", "ca-ro-kho-gung", "ca-loc-kho-to"], "forbidden": ["canh-hau", "ca-ri-bo", "canh-kho-qua", "thit-bo-kho"], "beforePairs": [["ca-ro-kho-gung", "ca-tim-kho"], ["ca-loc-kho-to", "ca-tim-kho"]] },
+    { "id": "unacc-dau-hu", "group": "B_unaccented", "query": "dau hu", "scope": "auto", "expectedScope": "title", "relevant": ["dau-hu-sot-ca-chua", "dau-hu-hap"], "forbidden": ["thit-kho"] },
+    { "id": "unacc-canh-kho-qua", "group": "B_unaccented", "query": "canh kho qua", "scope": "auto", "expectedScope": "title", "expectedTop": "canh-kho-qua", "relevant": ["canh-kho-qua"], "forbidden": ["canh-khoai-mo-thit", "thit-kho"] },
+    { "id": "unacc-kho-qua", "group": "B_unaccented", "query": "kho qua", "scope": "auto", "expectedScope": "title", "expectedTop": "canh-kho-qua", "relevant": ["canh-kho-qua"], "forbidden": ["thit-kho"] },
+    { "id": "unacc-thit-bo-kho", "group": "B_unaccented", "query": "thit bo kho", "scope": "auto", "expectedScope": "title", "expectedTop": "thit-bo-kho", "relevant": ["thit-bo-kho"], "forbidden": ["bo-xao-bo-toi", "thit-kho"] },
+    { "id": "unacc-nuoc-dua", "group": "B_unaccented", "query": "nuoc dua", "scope": "auto", "expectedScope": "ingredient", "relevant": ["thit-kho-tau", "thit-kho-trung", "thit-ba-chi-kho-trung", "ca-ri-bo"], "forbidden": ["dau-hu-sot-ca-chua", "dua-leo-xao"] },
+    { "id": "unacc-rau-muong-xao-toi", "group": "B_unaccented", "query": "rau muong xao toi", "scope": "auto", "expectedScope": "title", "expectedTop": "rau-muong-xao-toi", "relevant": ["rau-muong-xao-toi"], "forbidden": ["bo-xao-bo-toi"] },
+    { "id": "unacc-canh-chua", "group": "B_unaccented", "query": "canh chua", "scope": "auto", "expectedScope": "title", "expectedTop": "canh-chua-ca-loc", "relevant": ["canh-chua-ca-loc"], "forbidden": ["dau-hu-sot-ca-chua", "canh-hau"] },
+
+    { "id": "conf-ca-huyen-kho", "group": "C_confusable", "query": "cà kho", "scope": "auto", "expectedScope": "title", "expectedTop": "ca-tim-kho", "relevant": ["ca-tim-kho"], "forbidden": ["ca-kho", "ca-ro-kho-gung", "ca-loc-kho-to"] },
+    { "id": "conf-bo-butter", "group": "C_confusable", "query": "bơ", "scope": "auto", "expectedScope": "title", "expectedTop": "bo-xao-bo-toi", "relevant": ["bo-xao-bo-toi"], "forbidden": ["bo-kho", "thit-bo-kho", "bot-chien"] },
+    { "id": "conf-bot-chien", "group": "C_confusable", "query": "bột chiên", "scope": "auto", "expectedScope": "title", "expectedTop": "bot-chien", "relevant": ["bot-chien"], "forbidden": ["bo-kho", "bo-xao-bo-toi"] },
+    { "id": "conf-ga-kho", "group": "C_confusable", "query": "gà kho", "scope": "auto", "expectedScope": "title", "relevant": ["ga-kho-me", "ga-kho-gung", "thit-ga-kho-gung"], "forbidden": ["chao-gao-rang", "thit-kho"] },
+    { "id": "conf-gao", "group": "C_confusable", "query": "gạo", "scope": "auto", "expectedScope": "title", "expectedTop": "chao-gao-rang", "relevant": ["chao-gao-rang"], "forbidden": ["ga-kho-me", "ga-kho-gung"] },
+    { "id": "conf-dua-coconut", "group": "C_confusable", "query": "dừa", "scope": "auto", "expectedScope": "ingredient", "relevant": ["thit-kho-tau", "thit-kho-trung", "thit-ba-chi-kho-trung", "ca-ri-bo"], "forbidden": ["dua-leo-xao", "dau-hu-sot-ca-chua"] },
+    { "id": "conf-dua-cucumber", "group": "C_confusable", "query": "dưa leo", "scope": "auto", "expectedScope": "title", "expectedTop": "dua-leo-xao", "relevant": ["dua-leo-xao"], "forbidden": ["thit-kho-tau", "dau-hu-sot-ca-chua"] },
+    { "id": "conf-thit-bo-kho-accented", "group": "C_confusable", "query": "thịt bò khô", "scope": "auto", "expectedScope": "title", "expectedTop": "thit-bo-kho", "relevant": ["thit-bo-kho"], "forbidden": ["bo-kho", "bap-bo-kho-gung", "thit-kho"] },
+    { "id": "conf-canh-kho-qua-accented", "group": "C_confusable", "query": "canh khổ qua", "scope": "auto", "expectedScope": "title", "expectedTop": "canh-kho-qua", "relevant": ["canh-kho-qua"], "forbidden": ["thit-kho", "canh-khoai-mo-thit"] },
+    { "id": "conf-khoai-tay", "group": "C_confusable", "query": "khoai tây", "scope": "auto", "expectedScope": "title", "expectedTop": "khoai-tay-chien", "relevant": ["khoai-tay-chien"], "forbidden": ["thit-kho", "canh-khoai-mo-thit"] },
+
+    { "id": "reord-kho-thit", "group": "D_reordered", "query": "kho thịt", "scope": "auto", "expectedScope": "title", "relevant": ["thit-kho", "thit-kho-trung", "thit-kho-tau", "thit-kho-tieu", "thit-kho-chua-ngot", "thit-kho-gung", "thit-kho-sa-ot", "thit-kho-mang", "thit-kho-cu-cai", "thit-ba-chi-kho-trung", "thit-bam-kho-quet", "thit-ga-kho-gung"], "forbidden": ["ga-kho-me", "thit-bo-kho", "canh-kho-qua"] },
+    { "id": "reord-toi-rau-muong", "group": "D_reordered", "query": "toi rau muong", "scope": "auto", "expectedScope": "title", "expectedTop": "rau-muong-xao-toi", "relevant": ["rau-muong-xao-toi"] },
+    { "id": "reord-trung-thit-kho", "group": "D_reordered", "query": "trứng thịt kho", "scope": "auto", "expectedScope": "title", "relevant": ["thit-kho-trung", "thit-ba-chi-kho-trung"], "forbidden": ["trung-chien", "thit-kho-tau"] },
+    { "id": "reord-hu-dau", "group": "D_reordered", "query": "hũ đậu", "scope": "auto", "expectedScope": "title", "relevant": ["dau-hu-sot-ca-chua", "dau-hu-hap"] },
+    { "id": "reord-gung-ca-kho", "group": "D_reordered", "query": "gừng cá kho", "scope": "auto", "expectedScope": "title", "relevant": ["ca-ro-kho-gung"], "forbidden": ["ga-kho-gung", "ca-tim-kho"] },
+
+    { "id": "ing-nuoc-dua", "group": "E_ingredient", "query": "nước dừa", "scope": "auto", "expectedScope": "ingredient", "relevant": ["thit-kho-tau", "thit-kho-trung", "thit-ba-chi-kho-trung", "ca-ri-bo"], "forbidden": ["dau-hu-sot-ca-chua", "dua-leo-xao"] },
+    { "id": "ing-ba-roi", "group": "E_ingredient", "query": "ba rọi", "scope": "auto", "expectedScope": "ingredient", "relevant": ["thit-kho", "thit-kho-trung", "thit-kho-tau", "thit-kho-tieu", "thit-kho-chua-ngot", "thit-kho-gung", "thit-kho-sa-ot", "thit-kho-mang", "thit-kho-cu-cai", "thit-ba-chi-kho-trung", "dua-leo-xao"], "forbidden": ["ca-ri-bo", "dau-hu-sot-ca-chua"] },
+    { "id": "ing-toi-auto", "group": "E_ingredient", "query": "tỏi", "scope": "auto", "expectedScope": "title", "relevant": ["rau-muong-xao-toi", "bo-xao-bo-toi"], "forbidden": ["thit-bo-kho"] },
+    { "id": "ing-toi-explicit", "group": "E_ingredient", "query": "tỏi", "scope": "ingredient", "expectedScope": "ingredient", "relevant": ["rau-muong-xao-toi", "bo-xao-bo-toi", "thit-bo-kho", "ga-kho-me", "thit-kho-chua-ngot"] },
+    { "id": "ing-toi-ot-explicit", "group": "E_ingredient", "query": "tỏi ớt", "scope": "ingredient", "expectedScope": "ingredient", "relevant": ["thit-bo-kho"] },
+    { "id": "ing-thit-ba-chi", "group": "E_ingredient", "query": "thịt ba chỉ", "scope": "auto", "expectedScope": "title", "relevant": ["thit-ba-chi-kho-trung"], "forbidden": ["ca-ri-bo"] },
+
+    { "id": "neg-nonexistent", "group": "F_negative", "query": "món không tồn tại xyz", "scope": "auto", "expectEmpty": true },
+    { "id": "neg-bangs", "group": "F_negative", "query": "!!!", "scope": "auto", "expectEmpty": true },
+    { "id": "neg-dots", "group": "F_negative", "query": "...", "scope": "auto", "expectEmpty": true },
+    { "id": "neg-at", "group": "F_negative", "query": "@@@", "scope": "auto", "expectEmpty": true },
+    { "id": "neg-dashes", "group": "F_negative", "query": "---", "scope": "auto", "expectEmpty": true },
+    { "id": "neg-khoi", "group": "F_negative", "query": "khói", "scope": "auto", "expectEmpty": true },
+    { "id": "neg-toi-ot-auto", "group": "F_negative", "query": "tỏi ớt", "scope": "auto", "expectEmpty": true },
+    { "id": "neg-cross-field", "group": "F_negative", "query": "thịt bơ", "scope": "title", "expectEmpty": true },
+
+    { "id": "norm-upper-spaces", "group": "G_normalization", "query": "  THỊT    KHO  ", "scope": "auto", "expectedScope": "title", "expectedTop": "thit-kho", "relevant": ["thit-kho", "thit-kho-trung", "thit-kho-tau", "thit-kho-tieu", "thit-kho-chua-ngot", "thit-kho-gung", "thit-kho-sa-ot", "thit-kho-mang", "thit-kho-cu-cai", "thit-ba-chi-kho-trung", "thit-bam-kho-quet", "thit-ga-kho-gung"] },
+    { "id": "norm-hyphen", "group": "G_normalization", "query": "thit-kho", "scope": "auto", "expectedScope": "title", "expectedTop": "thit-kho", "relevant": ["thit-kho", "thit-kho-trung", "thit-kho-tau", "thit-kho-tieu", "thit-kho-chua-ngot", "thit-kho-gung", "thit-kho-sa-ot", "thit-kho-mang", "thit-kho-cu-cai", "thit-ba-chi-kho-trung", "thit-bam-kho-quet", "thit-ga-kho-gung"] },
+    { "id": "norm-comma", "group": "G_normalization", "query": "thịt, kho", "scope": "auto", "expectedScope": "title", "expectedTop": "thit-kho", "relevant": ["thit-kho", "thit-kho-trung", "thit-kho-tau", "thit-kho-tieu", "thit-kho-chua-ngot", "thit-kho-gung", "thit-kho-sa-ot", "thit-kho-mang", "thit-kho-cu-cai", "thit-ba-chi-kho-trung", "thit-bam-kho-quet", "thit-ga-kho-gung"] },
+    { "id": "norm-d-stroke", "group": "G_normalization", "query": "ĐẬU HŨ", "scope": "auto", "expectedScope": "title", "relevant": ["dau-hu-sot-ca-chua", "dau-hu-hap"] },
+    { "id": "norm-repeated-token", "group": "G_normalization", "query": "thịt thịt kho", "scope": "auto", "expectedScope": "title", "expectedTop": "thit-kho", "relevant": ["thit-kho", "thit-kho-trung", "thit-kho-tau", "thit-kho-tieu", "thit-kho-chua-ngot", "thit-kho-gung", "thit-kho-sa-ot", "thit-kho-mang", "thit-kho-cu-cai", "thit-ba-chi-kho-trung", "thit-bam-kho-quet", "thit-ga-kho-gung"] }
+  ]
+}

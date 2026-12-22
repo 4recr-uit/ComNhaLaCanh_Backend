@@ -424,6 +424,17 @@ paths:
           in: query
           schema:
             type: string
+        - name: scope
+          in: query
+          schema:
+            type: string
+            enum: [auto, title, ingredient]
+            default: auto
+          description: |
+            Phạm vi tìm kiếm khi có từ khóa `q`:
+            - `auto` (mặc định): ưu tiên tên món; chỉ fallback sang khớp chặt trong cùng một nguyên liệu/bí danh khi không có tên món nào khớp.
+            - `title`: chỉ tìm trong tên món.
+            - `ingredient`: chủ động tìm theo nguyên liệu (ưu tiên khớp trong cùng một nguyên liệu, sau đó cho phép khớp nhiều nguyên liệu).
         - name: category
           in: query
           schema:
@@ -866,6 +877,9 @@ components:
           type: array
           items: { type: string }
         source: { type: string }
+        rankKey:
+          type: string
+          description: Khóa xếp hạng toàn cục ổn định (chỉ trả về khi có từ khóa `q`) để client gộp nhiều nhóm ID đúng thứ tự.
 
     RecipePage:
       type: object
@@ -877,6 +891,17 @@ components:
             $ref: "#/components/schemas/RecipeSummary"
         nextCursor: { type: string }
         total: { type: integer }
+        matchedScope:
+          type: string
+          enum: [title, ingredient]
+          description: Phạm vi thực tế đã khớp kết quả khi có từ khóa `q`.
+        matchStage:
+          type: string
+          enum: [strict_title, strict_ingredient, relaxed_title, relaxed_ingredient]
+          description: |
+            Giai đoạn khớp toàn cục thực tế đã được sử dụng khi có từ khóa `q`, theo thứ tự ưu tiên:
+            `strict_title` < `strict_ingredient` < `relaxed_title` < `relaxed_ingredient`.
+            Dùng để gộp kết quả nhiều nhóm ID đảm bảo tương đương với tìm kiếm trên toàn bộ tập ID.
 
     MacroMetrics:
       type: object

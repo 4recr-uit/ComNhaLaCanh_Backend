@@ -26,6 +26,7 @@ type MemoryStore struct {
 	ingOrder        []string
 	recipes         map[string]Recipe
 	recOrder        []string
+	searchDocs      map[string]SearchDocument
 	collections     map[string]Collection
 }
 
@@ -34,6 +35,7 @@ func NewMemoryStore(ds Dataset) (*MemoryStore, error) {
 	s := &MemoryStore{
 		ingredients: make(map[string]Ingredient),
 		recipes:     make(map[string]Recipe),
+		searchDocs:  make(map[string]SearchDocument),
 		collections: make(map[string]Collection),
 	}
 	if err := s.UpsertDataset(context.Background(), ds); err != nil {
@@ -89,6 +91,10 @@ func (s *MemoryStore) UpsertDataset(_ context.Context, ds Dataset) error {
 	}
 	s.titles = indexTitles(rows)
 	s.chatIngredients = maps.Clone(s.ingredients)
+	s.searchDocs = make(map[string]SearchDocument, len(s.recipes))
+	for id, rec := range s.recipes {
+		s.searchDocs[id] = BuildSearchDocument(rec, s.ingredients)
+	}
 
 	return nil
 }
@@ -174,7 +180,12 @@ func (s *MemoryStore) ListRecipes(_ context.Context, filter RecipeFilter) (Recip
 		sortMode = "editorial"
 	}
 
-	filterHash := computeFilterHash(filter, sortMode)
+	scope, ok := NormalizeSearchScope(filter.Scope)
+	if !ok {
+		return RecipePage{}, ErrInvalidScope
+	}
+
+	filterHash := computeFilterHash(filter, scope, sortMode)
 	offset := 0
 	if filter.Cursor != "" {
 		parsedOffset, parsedHash, err := decodeCursor(filter.Cursor)
@@ -184,7 +195,12 @@ func (s *MemoryStore) ListRecipes(_ context.Context, filter RecipeFilter) (Recip
 		offset = parsedOffset
 	}
 
-	terms := textnorm.Tokenize(filter.Query)
+	trimmedQuery := strings.TrimSpace(filter.Query)
+	queryTokens := prepareSearchQueryTokens(filter.Query)
+	if trimmedQuery != "" && len(queryTokens) == 0 {
+		// Query contained only punctuation/separators (e.g. "!!!", "---"): return 0 results, not browse mode.
+		return RecipePage{Items: []RecipeSummary{}, Total: 0}, nil
+	}
 	var idSet map[string]struct{}
 	if len(filter.IDs) > 0 {
 		idSet = make(map[string]struct{}, len(filter.IDs))
@@ -196,7 +212,7 @@ func (s *MemoryStore) ListRecipes(_ context.Context, filter RecipeFilter) (Recip
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
-	matched := make([]Recipe, 0, len(s.recipes))
+	candidates := make([]Recipe, 0, len(s.recipes))
 	for _, rec := range s.recipes {
 		if idSet != nil {
 			if _, ok := idSet[rec.ID]; !ok {
@@ -211,16 +227,25 @@ func (s *MemoryStore) ListRecipes(_ context.Context, filter RecipeFilter) (Recip
 				continue
 			}
 		}
-		if len(terms) > 0 {
-			searchTarget := s.buildRecipeSearchTextLocked(rec)
-			if !textnorm.ContainsAllTerms(searchTarget, terms) {
-				continue
-			}
-		}
-		matched = append(matched, rec)
+		candidates = append(candidates, rec)
 	}
 
-	sortRecipes(matched, sortMode)
+	var matched []rankedRecipe
+	var matchedScope string
+	var matchStage string
+
+	if len(queryTokens) == 0 {
+		matched = make([]rankedRecipe, len(candidates))
+		for i, rec := range candidates {
+			matched[i] = rankedRecipe{recipe: rec}
+		}
+	} else {
+		matched, matchedScope, matchStage = matchCandidates(queryTokens, scope, candidates, func(id string) SearchDocument {
+			return s.searchDocs[id]
+		})
+	}
+
+	sortRankedRecipes(matched, sortMode)
 
 	total := len(matched)
 	if offset > total {
@@ -229,8 +254,12 @@ func (s *MemoryStore) ListRecipes(_ context.Context, filter RecipeFilter) (Recip
 	end := min(offset+pageSize, total)
 
 	items := make([]RecipeSummary, 0, end-offset)
-	for _, rec := range matched[offset:end] {
-		items = append(items, rec.ToSummary())
+	for _, item := range matched[offset:end] {
+		summary := item.recipe.ToSummary()
+		if item.hasKey {
+			summary.RankKey = item.rank.Key()
+		}
+		items = append(items, summary)
 	}
 
 	var nextCursor string
@@ -239,26 +268,87 @@ func (s *MemoryStore) ListRecipes(_ context.Context, filter RecipeFilter) (Recip
 	}
 
 	return RecipePage{
-		Items:      items,
-		NextCursor: nextCursor,
-		Total:      total,
+		Items:        items,
+		NextCursor:   nextCursor,
+		Total:        total,
+		MatchedScope: matchedScope,
+		MatchStage:   matchStage,
 	}, nil
 }
 
-func (s *MemoryStore) buildRecipeSearchTextLocked(rec Recipe) string {
-	var b strings.Builder
-	b.WriteString(textnorm.Normalize(rec.Title))
-	b.WriteByte(' ')
-	b.WriteString(textnorm.Normalize(rec.Summary))
-	for _, line := range rec.Ingredients {
-		b.WriteByte(' ')
-		b.WriteString(textnorm.Normalize(line.DisplayName))
-		if ing, ok := s.ingredients[line.IngredientID]; ok {
-			b.WriteByte(' ')
-			b.WriteString(ing.SearchName)
+func matchCandidates(
+	queryTokens []textnorm.SearchToken,
+	scope string,
+	candidates []Recipe,
+	docFor func(id string) SearchDocument,
+) ([]rankedRecipe, string, string) {
+	if res, matchedScope := matchCandidatesWithCtx(queryTokens, scope, candidates, docFor, wrapMatchFn(textnorm.MatchSearchToken)); len(res) > 0 {
+		stage := SearchStageStrictTitle
+		if matchedScope == SearchScopeIngredient {
+			stage = SearchStageStrictIngredient
+		}
+		return res, matchedScope, stage
+	}
+	// Level 2 fallback: only for completely unaccented queries that produced zero strict matches.
+	// Phrase- and position-aware context rules keep "kho" from matching "khô"/"khổ" in
+	// unrelated queries like "thit kho" or "bo kho", while supporting "kho qua",
+	// "kho ga la chanh", "kho muc nuong", and "thit bo kho".
+	if !textnorm.HasAnyAccent(queryTokens) {
+		if res, matchedScope := matchCandidatesWithCtx(queryTokens, scope, candidates, docFor, textnorm.MatchSearchTokenRelaxedInPhraseContext); len(res) > 0 {
+			stage := SearchStageRelaxedTitle
+			if matchedScope == SearchScopeIngredient {
+				stage = SearchStageRelaxedIngredient
+			}
+			return res, matchedScope, stage
 		}
 	}
-	return b.String()
+	return nil, "", ""
+}
+
+func matchCandidatesWith(
+	queryTokens []textnorm.SearchToken,
+	scope string,
+	candidates []Recipe,
+	docFor func(id string) SearchDocument,
+	matchFn matchTokenFn,
+) ([]rankedRecipe, string) {
+	return matchCandidatesWithCtx(queryTokens, scope, candidates, docFor, wrapMatchFn(matchFn))
+}
+
+func matchCandidatesWithCtx(
+	queryTokens []textnorm.SearchToken,
+	scope string,
+	candidates []Recipe,
+	docFor func(id string) SearchDocument,
+	matchFn matchTokenCtxFn,
+) ([]rankedRecipe, string) {
+	if scope == SearchScopeTitle || scope == SearchScopeAuto {
+		titleMatches := make([]rankedRecipe, 0)
+		for _, rec := range candidates {
+			if rank, ok := matchTitleWithCtx(queryTokens, docFor(rec.ID), rec, matchFn); ok {
+				titleMatches = append(titleMatches, rankedRecipe{recipe: rec, rank: rank, hasKey: true})
+			}
+		}
+		if len(titleMatches) > 0 || scope == SearchScopeTitle {
+			if len(titleMatches) > 0 {
+				return titleMatches, SearchScopeTitle
+			}
+			return nil, ""
+		}
+	}
+
+	// Auto fallback uses strict single-ingredient matching; explicit scope=ingredient also allows multi-ingredient matches.
+	allowMulti := scope == SearchScopeIngredient
+	ingMatches := make([]rankedRecipe, 0)
+	for _, rec := range candidates {
+		if rank, ok := matchIngredientsWithCtx(queryTokens, docFor(rec.ID), rec, allowMulti, matchFn); ok {
+			ingMatches = append(ingMatches, rankedRecipe{recipe: rec, rank: rank, hasKey: true})
+		}
+	}
+	if len(ingMatches) > 0 {
+		return ingMatches, SearchScopeIngredient
+	}
+	return nil, ""
 }
 
 func sortRecipes(recipes []Recipe, sortMode string) {
@@ -289,12 +379,20 @@ type cursorPayload struct {
 	Hash   string `json:"h"`
 }
 
-func computeFilterHash(f RecipeFilter, sortMode string) string {
+func computeFilterHash(f RecipeFilter, scope, sortMode string) string {
 	sortedIDs := make([]string, len(f.IDs))
 	copy(sortedIDs, f.IDs)
 	sort.Strings(sortedIDs)
 
-	raw := fmt.Sprintf("%s|%s|%d|%s|%s", textnorm.Normalize(f.Query), f.Category, f.MaxMinutes, strings.Join(sortedIDs, ","), sortMode)
+	raw := fmt.Sprintf("%s|%s|%s|%s|%d|%s|%s",
+		SearchRulesVersion,
+		textnorm.NormalizePreservingAccents(f.Query),
+		scope,
+		f.Category,
+		f.MaxMinutes,
+		strings.Join(sortedIDs, ","),
+		sortMode,
+	)
 	sum := sha256.Sum256([]byte(raw))
 	return hex.EncodeToString(sum[:8])
 }

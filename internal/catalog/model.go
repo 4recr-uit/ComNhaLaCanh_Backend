@@ -125,6 +125,7 @@ type RecipeSummary struct {
 	ImageURL        *string  `json:"imageUrl,omitempty"`
 	Tags            []string `json:"tags"`
 	Source          string   `json:"source"`
+	RankKey         string   `json:"rankKey,omitempty"`
 }
 
 // ToSummary converts a full Recipe into a RecipeSummary.
@@ -160,6 +161,7 @@ type Collection struct {
 // RecipeFilter configures list/search queries on the catalog store.
 type RecipeFilter struct {
 	Query      string
+	Scope      string // "auto" (default), "title", or "ingredient"
 	Category   string
 	MaxMinutes int
 	IDs        []string
@@ -170,7 +172,9 @@ type RecipeFilter struct {
 
 // RecipePage is a paginated result set for recipes.
 type RecipePage struct {
-	Items      []RecipeSummary `json:"items"`
-	NextCursor string          `json:"nextCursor,omitempty"`
-	Total      int             `json:"total"`
+	Items        []RecipeSummary `json:"items"`
+	NextCursor   string          `json:"nextCursor,omitempty"`
+	Total        int             `json:"total"`
+	MatchedScope string          `json:"matchedScope,omitempty"`
+	MatchStage   string          `json:"matchStage,omitempty"`
 }

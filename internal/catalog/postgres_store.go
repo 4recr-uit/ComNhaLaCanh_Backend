@@ -525,7 +525,10 @@ func (s *PostgresStore) ListAllRecipes(ctx context.Context) ([]Recipe, error) {
 	return out, nil
 }
 
-// ListRecipes filters, sorts, and paginates recipe summaries from PostgreSQL.
+// ListRecipes filters, sorts, and paginates recipe summaries from PostgreSQL
+// using the immutable precomputed catalog snapshot (titles, ingredients, aliases,
+// and normalized SearchDocuments). This eliminates N+1 queries and per-request
+// catalog tokenization while guaranteeing exact parity with MemoryStore.
 func (s *PostgresStore) ListRecipes(ctx context.Context, filter RecipeFilter) (RecipePage, error) {
 	pageSize := filter.PageSize
 	if pageSize <= 0 {
@@ -538,8 +541,12 @@ func (s *PostgresStore) ListRecipes(ctx context.Context, filter RecipeFilter) (R
 	if sortMode == "" {
 		sortMode = "editorial"
 	}
+	scope, ok := NormalizeSearchScope(filter.Scope)
+	if !ok {
+		return RecipePage{}, ErrInvalidScope
+	}
 
-	filterHash := computeFilterHash(filter, sortMode)
+	filterHash := computeFilterHash(filter, scope, sortMode)
 	offset := 0
 	if filter.Cursor != "" {
 		parsedOffset, parsedHash, err := decodeCursor(filter.Cursor)
@@ -549,11 +556,16 @@ func (s *PostgresStore) ListRecipes(ctx context.Context, filter RecipeFilter) (R
 		offset = parsedOffset
 	}
 
+	trimmedQuery := strings.TrimSpace(filter.Query)
+	queryTokens := prepareSearchQueryTokens(filter.Query)
+	if trimmedQuery != "" && len(queryTokens) == 0 {
+		return RecipePage{Items: []RecipeSummary{}, Total: 0}, nil
+	}
+
 	snap, err := s.snapshot(ctx)
 	if err != nil {
 		return RecipePage{}, err
 	}
-	terms := textnorm.Tokenize(filter.Query)
 	var idSet map[string]struct{}
 	if len(filter.IDs) > 0 {
 		idSet = make(map[string]struct{}, len(filter.IDs))
@@ -562,9 +574,8 @@ func (s *PostgresStore) ListRecipes(ctx context.Context, filter RecipeFilter) (R
 		}
 	}
 
-	var matched []Recipe
+	candidates := make([]Recipe, 0, len(snap.recipes))
 	for _, rec := range snap.recipes {
-		searchText := snap.search[rec.ID]
 		if idSet != nil {
 			if _, ok := idSet[rec.ID]; !ok {
 				continue
@@ -576,12 +587,23 @@ func (s *PostgresStore) ListRecipes(ctx context.Context, filter RecipeFilter) (R
 		if filter.MaxMinutes > 0 && (rec.TotalMinutes == nil || *rec.TotalMinutes > filter.MaxMinutes) {
 			continue
 		}
-		if len(terms) > 0 && !textnorm.ContainsAllTerms(searchText, terms) {
-			continue
-		}
-		matched = append(matched, rec)
+		candidates = append(candidates, rec)
 	}
-	sortRecipes(matched, sortMode)
+
+	var matched []rankedRecipe
+	var matchedScope string
+	var matchStage string
+	if len(queryTokens) == 0 {
+		matched = make([]rankedRecipe, len(candidates))
+		for i, rec := range candidates {
+			matched[i] = rankedRecipe{recipe: rec}
+		}
+	} else {
+		matched, matchedScope, matchStage = matchCandidates(queryTokens, scope, candidates, func(id string) SearchDocument {
+			return snap.searchDocs[id]
+		})
+	}
+	sortRankedRecipes(matched, sortMode)
 
 	total := len(matched)
 	if offset > total {
@@ -589,8 +611,12 @@ func (s *PostgresStore) ListRecipes(ctx context.Context, filter RecipeFilter) (R
 	}
 	end := min(offset+pageSize, total)
 	items := make([]RecipeSummary, 0, end-offset)
-	for _, rec := range matched[offset:end] {
-		items = append(items, rec.ToSummary())
+	for _, item := range matched[offset:end] {
+		summary := item.recipe.ToSummary()
+		if item.hasKey {
+			summary.RankKey = item.rank.Key()
+		}
+		items = append(items, summary)
 	}
 
 	var nextCursor string
@@ -598,9 +624,11 @@ func (s *PostgresStore) ListRecipes(ctx context.Context, filter RecipeFilter) (R
 		nextCursor = encodeCursor(end, filterHash)
 	}
 	return RecipePage{
-		Items:      items,
-		NextCursor: nextCursor,
-		Total:      total,
+		Items:        items,
+		NextCursor:   nextCursor,
+		Total:        total,
+		MatchedScope: matchedScope,
+		MatchStage:   matchStage,
 	}, nil
 }
 

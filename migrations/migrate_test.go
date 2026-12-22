@@ -10,8 +10,14 @@ import (
 
 func TestEmbeddedMigrationValidation(t *testing.T) {
 	list, err := Embedded()
-	if err != nil || len(list) != 6 {
+	if err != nil || len(list) != 7 {
 		t.Fatalf("embedded scripts: %v, count %d", err, len(list))
+	}
+	if list[5].Version != 6 || list[5].Name != "000006_notebook_sync.up.sql" {
+		t.Fatalf("expected notebook_sync at version 6, got %+v", list[5])
+	}
+	if list[6].Version != 7 || list[6].Name != "000007_recipe_search_indexes.up.sql" {
+		t.Fatalf("expected recipe_search_indexes at version 7, got %+v", list[6])
 	}
 	if err := validate(list); err != nil {
 		t.Fatal(err)

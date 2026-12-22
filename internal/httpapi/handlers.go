@@ -106,12 +106,18 @@ func (h *Handlers) ListRecipes(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	filter := catalog.RecipeFilter{
 		Query:    q.Get("q"),
+		Scope:    strings.TrimSpace(q.Get("scope")),
 		Category: strings.TrimSpace(q.Get("category")),
 		Sort:     strings.TrimSpace(q.Get("sort")),
 		Cursor:   strings.TrimSpace(q.Get("cursor")),
 	}
 
 	fieldErrs := map[string]string{}
+	if scope, ok := catalog.NormalizeSearchScope(filter.Scope); !ok {
+		fieldErrs["scope"] = "scope chỉ hỗ trợ auto, title hoặc ingredient"
+	} else {
+		filter.Scope = scope
+	}
 	if rawMax := strings.TrimSpace(q.Get("maxMinutes")); rawMax != "" {
 		v, err := strconv.Atoi(rawMax)
 		if err != nil || v < 0 {
@@ -147,6 +153,10 @@ func (h *Handlers) ListRecipes(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		if errors.Is(err, catalog.ErrInvalidCursor) {
 			writeError(w, r, http.StatusBadRequest, CodeInvalidInput, "Con trỏ phân trang không hợp lệ hoặc không khớp bộ lọc.", map[string]string{"cursor": "Cursor không hợp lệ"}, false)
+			return
+		}
+		if errors.Is(err, catalog.ErrInvalidScope) {
+			writeError(w, r, http.StatusBadRequest, CodeInvalidInput, "Phạm vi tìm kiếm không hợp lệ.", map[string]string{"scope": "scope chỉ hỗ trợ auto, title hoặc ingredient"}, false)
 			return
 		}
 		writeError(w, r, http.StatusInternalServerError, CodeUnknown, "Không thể tải danh sách công thức.", nil, true)

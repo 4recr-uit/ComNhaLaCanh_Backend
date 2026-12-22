@@ -32,22 +32,37 @@ func count(t *testing.T, pool *pgxpool.Pool, sql string, want int) {
 func TestCLIAdapterAndEmbeddedUseSameHistory(t *testing.T) {
 	ctx := context.Background()
 	pool := testdb.New(t)
-	list, _ := migrations.Embedded()
+	list, err := migrations.Embedded()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(list) < 2 {
+		t.Fatalf("expected at least 2 migrations, got %d", len(list))
+	}
+	if list[5].Version != 6 || list[5].Name != "000006_notebook_sync.up.sql" {
+		t.Fatalf("expected 000006_notebook_sync at index 5, got %+v", list[5])
+	}
+	if list[6].Version != 7 || list[6].Name != "000007_recipe_search_indexes.up.sql" {
+		t.Fatalf("expected 000007_recipe_search_indexes at index 6, got %+v", list[6])
+	}
+	latest := list[len(list)-1].Version
+	prev := list[len(list)-2].Version
+
 	if err := migrations.Apply(ctx, pool, list); err != nil {
 		t.Fatal(err)
 	}
 	r := migrate.NewRunner(pool)
 	applied, version, err := r.Up(ctx, migrationDir)
-	if err != nil || version != 6 || len(applied) != 0 {
-		t.Fatalf("reapply: %v %d %v", applied, version, err)
+	if err != nil || version != latest || len(applied) != 0 {
+		t.Fatalf("reapply: %v %d (want %d) %v", applied, version, latest, err)
 	}
 	status, err := r.Status(ctx, migrationDir)
-	if err != nil || status.Format != "checksum" || len(status.Items) != 6 {
-		t.Fatalf("status: %+v %v", status, err)
+	if err != nil || status.Format != "checksum" || len(status.Items) != len(list) {
+		t.Fatalf("status: %+v (want %d items) %v", status, len(list), err)
 	}
 	rolled, version, err := r.DownOne(ctx, migrationDir)
-	if err != nil || rolled != 6 || version != 5 {
-		t.Fatalf("down: %d %d %v", rolled, version, err)
+	if err != nil || rolled != latest || version != prev {
+		t.Fatalf("down: %d %d (want rolled=%d version=%d) %v", rolled, version, latest, prev, err)
 	}
 	if err := migrations.Apply(ctx, pool, list); err != nil {
 		t.Fatal("embedded retry after CLI down: ", err)
@@ -102,7 +117,7 @@ func TestLegacyAdoptionPreservesData(t *testing.T) {
 			if version == 2 {
 				count(t, pool, `SELECT count(*) FROM users WHERE email='An@example.com' AND display_name='An'`, 1)
 			}
-			count(t, pool, `SELECT count(*) FROM schema_migrations`, 6)
+			count(t, pool, `SELECT count(*) FROM schema_migrations`, len(list))
 		})
 	}
 }
@@ -175,5 +190,5 @@ func TestConcurrentCLIAndEmbeddedMigration(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	count(t, pool, `SELECT count(*) FROM schema_migrations`, 6)
+	count(t, pool, `SELECT count(*) FROM schema_migrations`, len(list))
 }

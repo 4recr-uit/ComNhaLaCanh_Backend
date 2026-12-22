@@ -13,6 +13,7 @@ type matchSnapshot struct {
 	titles      *RecipeIndex
 	recipes     []Recipe
 	ingredients map[string]Ingredient
+	searchDocs  map[string]SearchDocument
 	search      map[string]string
 	expires     time.Time
 }
@@ -91,16 +92,22 @@ func (s *PostgresStore) snapshot(ctx context.Context) (*matchSnapshot, error) {
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	rows, err = tx.Query(ctx, `SELECT i.id,i.name,i.state,i.avoid_tags,COALESCE(c.items,'[]'::jsonb) FROM ingredients i LEFT JOIN (SELECT ingredient_id,jsonb_agg(jsonb_build_object('unit',unit,'gramsPerUnit',grams_per_unit,'basisNote',basis_note)) items FROM ingredient_unit_conversions GROUP BY ingredient_id) c ON c.ingredient_id=i.id`)
+	rows, err = tx.Query(ctx, `SELECT i.id,i.name,i.aliases,i.state,i.avoid_tags,COALESCE(c.items,'[]'::jsonb) FROM ingredients i LEFT JOIN (SELECT ingredient_id,jsonb_agg(jsonb_build_object('unit',unit,'gramsPerUnit',grams_per_unit,'basisNote',basis_note)) items FROM ingredient_unit_conversions GROUP BY ingredient_id) c ON c.ingredient_id=i.id`)
 	if err != nil {
 		return nil, err
 	}
 	for rows.Next() {
 		var i Ingredient
-		var conversions []byte
-		if err := rows.Scan(&i.ID, &i.Name, &i.State, &i.AvoidTags, &conversions); err != nil {
+		var aliases, conversions []byte
+		if err := rows.Scan(&i.ID, &i.Name, &aliases, &i.State, &i.AvoidTags, &conversions); err != nil {
 			rows.Close()
 			return nil, err
+		}
+		if len(aliases) > 0 {
+			if err := json.Unmarshal(aliases, &i.Aliases); err != nil {
+				rows.Close()
+				return nil, err
+			}
 		}
 		if err := json.Unmarshal(conversions, &i.UnitConversions); err != nil {
 			rows.Close()
@@ -114,8 +121,10 @@ func (s *PostgresStore) snapshot(ctx context.Context) (*matchSnapshot, error) {
 	if err := tx.Commit(ctx); err != nil {
 		return nil, err
 	}
+	snap.searchDocs = make(map[string]SearchDocument, len(snap.recipes))
 	for i := range snap.recipes {
 		NormalizeRecipeCategory(&snap.recipes[i])
+		snap.searchDocs[snap.recipes[i].ID] = BuildSearchDocument(snap.recipes[i], snap.ingredients)
 	}
 	snap.titles = indexTitles(snap.recipes)
 	snap.expires = time.Now().Add(5 * time.Minute)
