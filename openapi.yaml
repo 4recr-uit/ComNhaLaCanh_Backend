@@ -562,7 +562,18 @@ paths:
         Yêu cầu phiên tài khoản hợp lệ. Kiểm tra phiên trước khi xử lý câu hỏi hoặc gọi AI.
         Khách nhận 401; dịch vụ tài khoản không khả dụng không cho phép dùng ẩn danh.
         Android cần gửi Bearer token; các API tìm món, công thức và gợi ý vẫn công khai.
+        Gửi header Accept: text/event-stream để nhận câu trả lời theo luồng SSE: các sự kiện
+        delta (text từng phần), đúng một done (cùng JSON với ChatResponse, reply là bản chính thức)
+        hoặc error (cùng JSON với ErrorEnvelope, khi lỗi xảy ra sau khi đã stream). Lỗi trước
+        khi có sự kiện đầu tiên luôn trả JSON ErrorEnvelope với HTTP status như bình thường.
+        Không gửi Accept thì phản hồi JSON như cũ. Body request không đổi.
       security: [{ BearerAuth: [] }]
+      parameters:
+        - name: Accept
+          in: header
+          required: false
+          description: "text/event-stream để bật streaming; bỏ trống để nhận application/json"
+          schema: { type: string, example: text/event-stream }
       requestBody:
         required: true
         content:
@@ -588,6 +599,15 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ChatResponse"
+            text/event-stream:
+              schema:
+                type: string
+                description: >-
+                  Khi có Accept: text/event-stream. Dòng LF, mỗi sự kiện kết thúc bằng dòng trống.
+                  event: delta, data: {"text": "..."} (0 hoặc nhiều lần);
+                  event: done, data: ChatResponse (đúng một lần, là sự kiện cuối);
+                  event: error, data: ErrorEnvelope (thay cho done, khi lỗi sau khi đã stream).
+                example: "event: delta\ndata: {\"text\":\"Xin chào\"}\n\nevent: done\ndata: {\"turnId\":\"turn-1\",\"reply\":\"Xin chào\",\"recipes\":[]}\n\n"
         "400":
           $ref: "#/components/responses/InvalidInput"
         "401":

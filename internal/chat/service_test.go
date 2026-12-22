@@ -114,3 +114,86 @@ func TestServicePropagatesTimeoutAndUnavailableErrors(t *testing.T) {
 		t.Fatalf("expected ErrInferenceUnavailable, got %v", err)
 	}
 }
+
+type streamingMock struct {
+	deltas []string
+	reply  ModelReply
+	err    error
+}
+
+func (m *streamingMock) Generate(_ context.Context, _ InferenceInput) (ModelReply, error) {
+	return m.reply, m.err
+}
+
+func (m *streamingMock) GenerateStream(_ context.Context, _ InferenceInput, onDelta func(string) error) (ModelReply, error) {
+	for _, d := range m.deltas {
+		if err := onDelta(d); err != nil {
+			return ModelReply{}, err
+		}
+	}
+	return m.reply, m.err
+}
+
+func TestServiceReplyStreamDeltasAndFallback(t *testing.T) {
+	store, engine := newTestCatalogAndEngine(t)
+	// A simple catalog lookup falls back to the card only when no delta reached the client.
+	lookup := Request{TurnID: "t3", Message: "cách nấu thịt kho trứng", RecipeID: "thit-kho-trung", Servings: 2}
+
+	t.Run("fallback card without deltas", func(t *testing.T) {
+		svc := NewService(store, engine, &streamingMock{err: ErrInferenceUnavailable})
+		resp, err := svc.ReplyStream(t.Context(), lookup, func(string) error { return nil })
+		if err != nil {
+			t.Fatalf("ReplyStream: %v", err)
+		}
+		if len(resp.Recipes) != 1 || resp.Recipes[0].ID != "thit-kho-trung" {
+			t.Fatalf("expected fallback card, got %+v", resp.Recipes)
+		}
+	})
+
+	t.Run("no fallback after deltas", func(t *testing.T) {
+		svc := NewService(store, engine, &streamingMock{deltas: []string{"Bạn"}, err: ErrInferenceUnavailable})
+		var got []string
+		_, err := svc.ReplyStream(t.Context(), lookup, func(s string) error {
+			got = append(got, s)
+			return nil
+		})
+		if !errors.Is(err, ErrInferenceUnavailable) {
+			t.Fatalf("err = %v, want ErrInferenceUnavailable", err)
+		}
+		if len(got) != 1 {
+			t.Fatalf("deltas = %v", got)
+		}
+	})
+
+	t.Run("streamed reply matches Reply", func(t *testing.T) {
+		mock := &streamingMock{deltas: []string{"Xin", " chào"}, reply: ModelReply{ReplyText: "Xin chào", ReferencedRecipeIDs: []string{"rau-muong"}}}
+		svc := NewService(store, engine, mock)
+		req := Request{TurnID: "t4", Message: "Hôm nay nấu gì?"}
+		want, err := svc.Reply(t.Context(), req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var deltas []string
+		got, err := svc.ReplyStream(t.Context(), req, func(s string) error {
+			deltas = append(deltas, s)
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Join(deltas, "") != "Xin chào" || got.Reply != want.Reply || len(got.Recipes) != len(want.Recipes) {
+			t.Fatalf("deltas %q, got %+v, want %+v", deltas, got, want)
+		}
+	})
+
+	t.Run("non-streaming client sends no deltas", func(t *testing.T) {
+		svc := NewService(store, engine, NewLocalGroundedClient())
+		resp, err := svc.ReplyStream(t.Context(), Request{TurnID: "t5", Message: "Hôm nay nấu gì?"}, func(string) error {
+			t.Fatal("unexpected delta")
+			return nil
+		})
+		if err != nil || resp.TurnID != "t5" {
+			t.Fatalf("resp %+v, err %v", resp, err)
+		}
+	})
+}
