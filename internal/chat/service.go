@@ -224,7 +224,9 @@ func (s *Service) reply(ctx context.Context, req Request, onDelta func(string) e
 			est = nutrition.Calculate(rec, detail, servings)
 		}
 		nutritionEst = &est
-	} else if len(req.Pantry) > 0 {
+	} else if candidates, err = s.searchCandidates(ctx, idx, req, servings); err != nil {
+		return Response{}, err
+	} else if len(candidates) == 0 && len(req.Pantry) > 0 {
 		recResp, err := s.engine.Recommend(ctx, recommendation.Request{
 			Pantry:   req.Pantry,
 			Servings: servings,

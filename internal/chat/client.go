@@ -211,7 +211,7 @@ Quy tắc bắt buộc:
 		Model:       model,
 		Messages:    messages,
 		Temperature: 0.2,
-		MaxTokens:   600,
+		MaxTokens:   900,
 		Stream:      stream,
 	})
 }
