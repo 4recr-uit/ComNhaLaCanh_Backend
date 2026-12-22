@@ -303,6 +303,9 @@ location / {
     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
     proxy_set_header X-Forwarded-Proto $scheme;
 
+    # Tắt buffer để các sự kiện SSE của /v1/chat được gửi ngay tới app.
+    proxy_buffering off;
+
     # Phải lớn hơn HTTP_WRITE_TIMEOUT_SECONDS (35s) và QWEN_TIMEOUT_SECONDS (20s)
     proxy_connect_timeout 5s;
     proxy_send_timeout    45s;

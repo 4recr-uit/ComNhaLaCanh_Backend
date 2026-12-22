@@ -100,6 +100,17 @@ func NewService(store catalog.Store, engine *recommendation.Engine, client Infer
 // Reply validates the request, computes authoritative Go data, invokes InferenceClient,
 // and strips any hallucinated or avoided recipe IDs before returning.
 func (s *Service) Reply(ctx context.Context, req Request) (Response, error) {
+	return s.reply(ctx, req, nil)
+}
+
+// ReplyStream is Reply with reply deltas passed to onDelta while the model generates.
+// Clients without streaming support produce no deltas; the final Response is the same.
+// Once a delta has been emitted, failures are returned instead of the catalog fallback.
+func (s *Service) ReplyStream(ctx context.Context, req Request, onDelta func(string) error) (Response, error) {
+	return s.reply(ctx, req, onDelta)
+}
+
+func (s *Service) reply(ctx context.Context, req Request, onDelta func(string) error) (Response, error) {
 	turnID := strings.TrimSpace(req.TurnID)
 	msg := strings.TrimSpace(req.Message)
 	if msg == "" || utf8.RuneCountInString(msg) > MaxMessageLength {
@@ -214,7 +225,7 @@ func (s *Service) Reply(ctx context.Context, req Request) (Response, error) {
 		}
 	}
 	prepared := time.Now()
-	modelReply, err := s.client.Generate(ctx, InferenceInput{
+	input := InferenceInput{
 		UserMessage:      msg,
 		History:          history,
 		Servings:         servings,
@@ -223,7 +234,17 @@ func (s *Service) Reply(ctx context.Context, req Request) (Response, error) {
 		Nutrition:        nutritionEst,
 		CandidateMatches: candidates,
 		Taste:            req.Taste,
-	})
+	}
+	var modelReply ModelReply
+	emitted := false
+	if sc, ok := s.client.(StreamingInferenceClient); ok && onDelta != nil {
+		modelReply, err = sc.GenerateStream(ctx, input, func(text string) error {
+			emitted = true
+			return onDelta(text)
+		})
+	} else {
+		modelReply, err = s.client.Generate(ctx, input)
+	}
 	loggerFor(ctx).InfoContext(ctx, "chat stages",
 		"catalog_ms", loaded.Sub(start).Milliseconds(), "resolve_ms", resolved.Sub(loaded).Milliseconds(),
 		"prepare_ms", prepared.Sub(resolved).Milliseconds(), "gateway_ms", time.Since(prepared).Milliseconds(),
@@ -233,7 +254,8 @@ func (s *Service) Reply(ctx context.Context, req Request) (Response, error) {
 		// An unavailable gateway cannot validate generated text. For simple
 		// catalog lookups only, offer the already filtered card without
 		// inventing an answer or claiming that model inference succeeded.
-		if ctx.Err() == nil && focused != nil && len(avoided) == 0 && !errors.Is(err, errOutsideContext) &&
+		// Once deltas reached the client, the reply cannot switch to a card.
+		if !emitted && ctx.Err() == nil && focused != nil && len(avoided) == 0 && !errors.Is(err, errOutsideContext) &&
 			(errors.Is(err, ErrInferenceTimeout) || errors.Is(err, ErrInferenceUnavailable)) &&
 			cardLookup(msg, focused.Title) {
 			return Response{TurnID: turnID, Reply: "Bếp AI đang tạm gián đoạn. Bạn có thể mở thẻ công thức bên dưới để xem cách làm.",

@@ -1,12 +1,14 @@
 package chat
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"mime"
 	"net"
 	"net/http"
 	"strings"
@@ -48,6 +50,14 @@ type InferenceClient interface {
 	Generate(ctx context.Context, input InferenceInput) (ModelReply, error)
 }
 
+// StreamingInferenceClient is optionally implemented by clients that can report
+// replyText deltas while the model is still generating.
+type StreamingInferenceClient interface {
+	GenerateStream(ctx context.Context, input InferenceInput, onDelta func(string) error) (ModelReply, error)
+}
+
+var _ StreamingInferenceClient = (*QwenClient)(nil)
+
 // DefaultQwenModel is the gateway alias for the IQ3_XXS and IQ3_S profiles.
 const DefaultQwenModel = "qwen3.8-flash-next"
 
@@ -85,6 +95,7 @@ type chatCompletionReq struct {
 	Messages    []chatCompletionMsg `json:"messages"`
 	Temperature float64             `json:"temperature"`
 	MaxTokens   int                 `json:"max_tokens,omitempty"`
+	Stream      bool                `json:"stream,omitempty"`
 }
 
 type chatCompletionMsg struct {
@@ -100,14 +111,77 @@ type chatCompletionResp struct {
 	} `json:"choices"`
 }
 
+type chatCompletionChunk struct {
+	Choices []struct {
+		FinishReason *string `json:"finish_reason"`
+		Delta        struct {
+			Content string `json:"content"`
+		} `json:"delta"`
+	} `json:"choices"`
+	Error json.RawMessage `json:"error"`
+}
+
+// maxUpstreamBytes caps one gateway response, streamed or not.
+const maxUpstreamBytes = 1 << 20
+
 // Generate sends grounded recipe/calculation context to Qwen and parses the reply.
 func (c *QwenClient) Generate(ctx context.Context, input InferenceInput) (ModelReply, error) {
+	return c.generate(ctx, input, nil)
+}
+
+// GenerateStream is Generate with replyText deltas passed to onDelta as they are decoded.
+// An error from onDelta stops the request and is returned unchanged.
+func (c *QwenClient) GenerateStream(ctx context.Context, input InferenceInput, onDelta func(string) error) (ModelReply, error) {
+	return c.generate(ctx, input, onDelta)
+}
+
+func (c *QwenClient) generate(ctx context.Context, input InferenceInput, onDelta func(string) error) (ModelReply, error) {
 	ctx, cancel := context.WithTimeout(ctx, c.timeout)
 	defer cancel()
 
+	stream := onDelta != nil
+	payload, err := buildCompletionPayload(c.model, input, stream)
+	if err != nil {
+		return ModelReply{}, err
+	}
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+"/v1/chat/completions", bytes.NewReader(payload))
+	if err != nil {
+		return ModelReply{}, fmt.Errorf("%w: %v", ErrInferenceUnavailable, err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	if stream {
+		req.Header.Set("Accept", "text/event-stream")
+	}
+	if c.apiKey != "" {
+		req.Header.Set("Authorization", "Bearer "+c.apiKey)
+	}
+
+	resp, err := c.httpClient.Do(req)
+	if err != nil {
+		if isTimeoutErr(err) {
+			return ModelReply{}, ErrInferenceTimeout
+		}
+		return ModelReply{}, fmt.Errorf("%w: %v", ErrInferenceUnavailable, err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		loggerFor(ctx).WarnContext(ctx, "inference response", "status", resp.StatusCode, "challenge", resp.Header.Get("cf-mitigated") == "challenge")
+	}
+	if err := statusError(resp.StatusCode); err != nil {
+		return ModelReply{}, err
+	}
+
+	if stream && !isJSONResponse(resp.Header) {
+		return readCompletionStream(ctx, resp.Body, input, onDelta)
+	}
+	return readCompletionJSON(ctx, resp.Body, input)
+}
+
+func buildCompletionPayload(model string, input InferenceInput, stream bool) ([]byte, error) {
 	contextBlob, err := json.Marshal(buildModelContextPayload(input))
 	if err != nil {
-		return ModelReply{}, fmt.Errorf("marshal chat context: %w", err)
+		return nil, fmt.Errorf("marshal chat context: %w", err)
 	}
 
 	systemPrompt := `Bạn là Bếp AI của ứng dụng Cơm Nhà Lá Cành.
@@ -132,58 +206,128 @@ Quy tắc bắt buộc:
 	}
 	messages = append(messages, chatCompletionMsg{Role: "user", Content: input.UserMessage})
 
-	payload, err := json.Marshal(chatCompletionReq{
-		Model:       c.model,
+	return json.Marshal(chatCompletionReq{
+		Model:       model,
 		Messages:    messages,
 		Temperature: 0.2,
 		MaxTokens:   600,
+		Stream:      stream,
 	})
+}
+
+// statusError maps a non-2xx gateway status to the inference errors.
+func statusError(code int) error {
+	switch {
+	case code == http.StatusGatewayTimeout || code == http.StatusRequestTimeout:
+		return ErrInferenceTimeout
+	case code < 200 || code >= 300:
+		return fmt.Errorf("%w: status %d", ErrInferenceUnavailable, code)
+	}
+	return nil
+}
+
+func isJSONResponse(h http.Header) bool {
+	mt, _, _ := mime.ParseMediaType(h.Get("Content-Type"))
+	return mt == "application/json"
+}
+
+func readError(ctx context.Context, err error) error {
+	if isTimeoutErr(err) || errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		return ErrInferenceTimeout
+	}
+	return fmt.Errorf("%w: read body", ErrInferenceUnavailable)
+}
+
+func readCompletionJSON(ctx context.Context, body io.Reader, input InferenceInput) (ModelReply, error) {
+	raw, err := io.ReadAll(io.LimitReader(body, maxUpstreamBytes))
 	if err != nil {
-		return ModelReply{}, err
+		return ModelReply{}, readError(ctx, err)
 	}
-
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+"/v1/chat/completions", bytes.NewReader(payload))
-	if err != nil {
-		return ModelReply{}, fmt.Errorf("%w: %v", ErrInferenceUnavailable, err)
-	}
-	req.Header.Set("Content-Type", "application/json")
-	if c.apiKey != "" {
-		req.Header.Set("Authorization", "Bearer "+c.apiKey)
-	}
-
-	resp, err := c.httpClient.Do(req)
-	if err != nil {
-		if isTimeoutErr(err) {
-			return ModelReply{}, ErrInferenceTimeout
-		}
-		return ModelReply{}, fmt.Errorf("%w: %v", ErrInferenceUnavailable, err)
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		loggerFor(ctx).WarnContext(ctx, "inference response", "status", resp.StatusCode, "challenge", resp.Header.Get("cf-mitigated") == "challenge")
-	}
-
-	if resp.StatusCode == http.StatusGatewayTimeout || resp.StatusCode == http.StatusRequestTimeout {
-		return ModelReply{}, ErrInferenceTimeout
-	}
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return ModelReply{}, fmt.Errorf("%w: status %d", ErrInferenceUnavailable, resp.StatusCode)
-	}
-
-	body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
-	if err != nil {
-		if isTimeoutErr(err) {
-			return ModelReply{}, ErrInferenceTimeout
-		}
-		return ModelReply{}, fmt.Errorf("%w: read body", ErrInferenceUnavailable)
-	}
-
 	var parsed chatCompletionResp
-	if err := json.Unmarshal(body, &parsed); err != nil || len(parsed.Choices) == 0 {
+	if err := json.Unmarshal(raw, &parsed); err != nil || len(parsed.Choices) == 0 {
 		return ModelReply{}, fmt.Errorf("%w: malformed completion response", ErrInferenceUnavailable)
 	}
+	return finishReply(parsed.Choices[0].Message.Content, input)
+}
 
-	content := strings.TrimSpace(parsed.Choices[0].Message.Content)
+// readCompletionStream reads an OpenAI-style SSE completion. Deltas come from the
+// decoded replyText; the final reply is parsed from the complete joined content.
+func readCompletionStream(ctx context.Context, body io.Reader, input InferenceInput, onDelta func(string) error) (ModelReply, error) {
+	lr := &io.LimitedReader{R: body, N: maxUpstreamBytes + 1}
+	br := bufio.NewReader(lr)
+	var content strings.Builder
+	ex := newReplyTextExtractor()
+	finished := false
+
+	handle := func(line string) (bool, error) {
+		if line == "" || strings.HasPrefix(line, ":") {
+			return false, nil
+		}
+		field, value, _ := strings.Cut(line, ":")
+		value = strings.TrimPrefix(value, " ")
+		if field != "data" || value == "" {
+			return false, nil
+		}
+		if value == "[DONE]" {
+			return true, nil
+		}
+		var chunk chatCompletionChunk
+		if err := json.Unmarshal([]byte(value), &chunk); err != nil {
+			return false, fmt.Errorf("%w: malformed stream chunk", ErrInferenceUnavailable)
+		}
+		if len(chunk.Error) > 0 && string(chunk.Error) != "null" {
+			return false, fmt.Errorf("%w: upstream stream error", ErrInferenceUnavailable)
+		}
+		if len(chunk.Choices) == 0 {
+			return false, nil
+		}
+		choice := chunk.Choices[0]
+		if choice.FinishReason != nil && *choice.FinishReason != "" {
+			finished = true
+		}
+		if choice.Delta.Content == "" {
+			return false, nil
+		}
+		content.WriteString(choice.Delta.Content)
+		if text := ex.Feed([]byte(choice.Delta.Content)); text != "" {
+			if err := onDelta(text); err != nil {
+				return false, err
+			}
+		}
+		return false, nil
+	}
+
+	done := false
+	for !done {
+		line, readErr := br.ReadString('\n')
+		if lr.N <= 0 {
+			return ModelReply{}, fmt.Errorf("%w: response too large", ErrInferenceUnavailable)
+		}
+		if readErr != nil && readErr != io.EOF {
+			return ModelReply{}, readError(ctx, readErr)
+		}
+		var err error
+		if done, err = handle(strings.TrimRight(line, "\r\n")); err != nil {
+			return ModelReply{}, err
+		}
+		if readErr == io.EOF {
+			break
+		}
+	}
+	if !done || !finished {
+		return ModelReply{}, fmt.Errorf("%w: incomplete stream", ErrInferenceUnavailable)
+	}
+	if text := ex.Finish(); text != "" {
+		if err := onDelta(text); err != nil {
+			return ModelReply{}, err
+		}
+	}
+	return finishReply(content.String(), input)
+}
+
+// finishReply parses the joined model content and rejects IDs outside the supplied context.
+func finishReply(raw string, input InferenceInput) (ModelReply, error) {
+	content := strings.TrimSpace(raw)
 	if content == "" {
 		return ModelReply{}, fmt.Errorf("%w: empty reply", ErrInferenceUnavailable)
 	}

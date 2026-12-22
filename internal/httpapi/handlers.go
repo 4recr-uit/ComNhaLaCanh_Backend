@@ -355,22 +355,13 @@ func (h *Handlers) Chat(w http.ResponseWriter, r *http.Request) {
 	}
 
 	ctx := chat.WithLogger(r.Context(), h.logger.With("requestId", RequestIDFromContext(r.Context())))
+	if wantsEventStream(r) {
+		h.chatStream(ctx, w, r, req)
+		return
+	}
 	resp, err := h.chat.Reply(ctx, req)
 	if err != nil {
-		switch {
-		case errors.Is(err, chat.ErrInvalidChatInput):
-			writeError(w, r, http.StatusBadRequest, CodeInvalidInput, "Nội dung câu hỏi hoặc tham số chưa hợp lệ (tối đa 500 ký tự, số phần từ 1 đến 50).", map[string]string{"message": "Kiểm tra lại nội dung và số phần"}, false)
-		case errors.Is(err, chat.ErrRecipeNotFound):
-			writeError(w, r, http.StatusNotFound, CodeNotFound, "Công thức đang hỏi không còn tồn tại.", nil, false)
-		case errors.Is(err, chat.ErrRecipeAvoided):
-			writeError(w, r, http.StatusBadRequest, CodeInvalidInput, "Công thức này chứa nguyên liệu bạn đã chọn tránh.", map[string]string{"recipeId": "Chứa nguyên liệu trong danh sách tránh"}, false)
-		case errors.Is(err, chat.ErrInferenceTimeout):
-			writeError(w, r, http.StatusGatewayTimeout, CodeTimeout, "Bếp AI đang phản hồi chậm. Bạn vẫn có thể xem gợi ý món và dinh dưỡng, hoặc thử gửi lại.", nil, true)
-		case errors.Is(err, chat.ErrInferenceUnavailable):
-			writeError(w, r, http.StatusServiceUnavailable, CodeServiceUnavailable, "Bếp AI tạm gián đoạn. Bạn vẫn có thể tìm món, xem cách nấu và macro bình thường.", nil, true)
-		default:
-			writeError(w, r, http.StatusInternalServerError, CodeUnknown, "Không thể xử lý câu hỏi lúc này.", nil, true)
-		}
+		writeChatError(w, r, err)
 		return
 	}
 
