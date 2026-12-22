@@ -56,7 +56,9 @@ func resolveRecipe(idx *catalog.RecipeIndex, req Request, history []HistoryTurn,
 			return nil, nil, nil
 		}
 		if namedRequest.MatchString(q) && !reference.MatchString(q) {
-			return nil, &Response{TurnID: strings.TrimSpace(req.TurnID), Reply: "Bếp chưa xác định được món. Bạn cho mình tên cụ thể của một công thức nhé.", Recipes: []catalog.RecipeSummary{}}, nil
+			// A dish without an exact title still gets an answer: the model replies with
+			// similar catalog recipes (searchCandidates) or general cooking knowledge.
+			return nil, nil, nil
 		}
 		if current != nil {
 			rows = []*catalog.Recipe{current}
