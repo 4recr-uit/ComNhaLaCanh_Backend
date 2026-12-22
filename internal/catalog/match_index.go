@@ -92,14 +92,14 @@ func (s *PostgresStore) snapshot(ctx context.Context) (*matchSnapshot, error) {
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	rows, err = tx.Query(ctx, `SELECT i.id,i.name,i.aliases,i.state,i.avoid_tags,COALESCE(c.items,'[]'::jsonb) FROM ingredients i LEFT JOIN (SELECT ingredient_id,jsonb_agg(jsonb_build_object('unit',unit,'gramsPerUnit',grams_per_unit,'basisNote',basis_note)) items FROM ingredient_unit_conversions GROUP BY ingredient_id) c ON c.ingredient_id=i.id`)
+	rows, err = tx.Query(ctx, `SELECT i.id,i.name,i.aliases,i.state,i.category,i.avoid_tags,COALESCE(c.items,'[]'::jsonb) FROM ingredients i LEFT JOIN (SELECT ingredient_id,jsonb_agg(jsonb_build_object('unit',unit,'gramsPerUnit',grams_per_unit,'basisNote',basis_note)) items FROM ingredient_unit_conversions GROUP BY ingredient_id) c ON c.ingredient_id=i.id`)
 	if err != nil {
 		return nil, err
 	}
 	for rows.Next() {
 		var i Ingredient
 		var aliases, conversions []byte
-		if err := rows.Scan(&i.ID, &i.Name, &aliases, &i.State, &i.AvoidTags, &conversions); err != nil {
+		if err := rows.Scan(&i.ID, &i.Name, &aliases, &i.State, &i.Category, &i.AvoidTags, &conversions); err != nil {
 			rows.Close()
 			return nil, err
 		}
