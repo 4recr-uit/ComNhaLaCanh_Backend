@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"comnhalacanh-backend/internal/catalog"
 	"comnhalacanh-backend/internal/recommendation"
 )
 
@@ -39,6 +40,40 @@ func TestParseFoodQuery(t *testing.T) {
 	}
 }
 
+func TestWantedWords(t *testing.T) {
+	for msg, want := range map[string]string{
+		"Tự dưng thèm rau muống quá":             "tự dưng thèm rau muống quá",
+		"tu dung them rau muong":                 "tu dung them rau muong",
+		"gợi ý món gà không có hành":             "gợi ý món gà",
+		"mình dị ứng tôm thì nấu món gì":         "mình thì nấu món gì",
+		"không có lò nướng thì làm rau muống":    "thì làm rau muống",
+		"không biết nấu rau muống":               "không biết nấu rau muống",
+		"mẹ tôi bị tiểu đường nên ăn gì":         "mẹ tôi nên ăn gì",
+		"nguoi tieu duong an gi":                 "nguoi an gi",
+		"canh bi do":                             "canh bi do",
+		"rau muống xào không bị đen thì làm sao": "rau muống xào không thì làm sao",
+	} {
+		if got := strings.Join(wantedWords(msg), " "); got != want {
+			t.Errorf("%q: got %q, want %q", msg, got, want)
+		}
+	}
+}
+
+func TestFoodPhrases(t *testing.T) {
+	ingredients := map[string]catalog.Ingredient{
+		"a": {Name: "Rau muống"}, "b": {Name: "Rau"}, "c": {Name: "Thịt heo", Aliases: []string{"Thịt lợn"}},
+	}
+	for msg, want := range map[string]string{
+		"chồng em khoái rau muống lắm": "rau muống lắm|rau muống|rau muống lắm|rau muống|rau",
+		"nha con thit lon":             "thit lon",
+		"hôm nay nấu gì":               "",
+	} {
+		if got := strings.Join(foodPhrases(strings.Fields(msg), ingredients), "|"); got != want {
+			t.Errorf("%q: got %q, want %q", msg, got, want)
+		}
+	}
+}
+
 func TestPantryOnlyAnswersOpenQuestions(t *testing.T) {
 	store, engine := newTestCatalogAndEngine(t)
 	for msg, want := range map[string]bool{
@@ -47,6 +82,10 @@ func TestPantryOnlyAnswersOpenQuestions(t *testing.T) {
 		"muốn nấu món gì đó từ đồ trong tủ lạnh": true,
 		"tui muốn ăn thịt lợn":                   false,
 		"Túi muốn làm gà":                        false,
+		"Tự dưng thèm trứng quá":                 false,
+		"dùng trứng nấu gì":                      false,
+		"chào bạn":                               false,
+		"chào bạn, hôm nay nấu gì":               true,
 	} {
 		client := &recordingClient{}
 		_, err := NewService(store, engine, client).Reply(t.Context(), Request{
