@@ -217,7 +217,9 @@ func EvaluateWithIngredients(rec catalog.Recipe, ingMap map[string]catalog.Ingre
 	return EvaluateRecipeWithContext(rec, ingMap, pantryAgg, req.Servings, req.Taste.SpiceLevel, preferred), false
 }
 
-// ContainsAvoidedIngredient reports whether rec contains any ingredient matching avoided IDs or avoidTags.
+// ContainsAvoidedIngredient reports whether rec contains any ingredient matching avoided IDs or avoidTags,
+// or whose title names an avoided food. Recipes often omit that food from their list, so the title is
+// checked too. The title check runs last because it is the costlier one.
 func ContainsAvoidedIngredient(rec catalog.Recipe, ingMap map[string]catalog.Ingredient, avoided map[string]struct{}) bool {
 	if len(avoided) == 0 {
 		return false
@@ -232,6 +234,23 @@ func ContainsAvoidedIngredient(rec catalog.Recipe, ingMap map[string]catalog.Ing
 					return true
 				}
 			}
+		}
+	}
+	if !anyDerivedAvoidTag(avoided) {
+		return false
+	}
+	for _, tag := range catalog.RecipeTitleAvoidTags(rec.Title) {
+		if _, hit := avoided[tag]; hit {
+			return true
+		}
+	}
+	return false
+}
+
+func anyDerivedAvoidTag(avoided map[string]struct{}) bool {
+	for tag := range avoided {
+		if catalog.IsDerivedAvoidTag(tag) {
+			return true
 		}
 	}
 	return false

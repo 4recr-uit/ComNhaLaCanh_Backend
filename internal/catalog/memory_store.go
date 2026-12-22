@@ -71,7 +71,7 @@ func (s *MemoryStore) UpsertDataset(_ context.Context, ds Dataset) error {
 		if _, exists := s.ingredients[ing.ID]; !exists {
 			s.ingOrder = append(s.ingOrder, ing.ID)
 		}
-		s.ingredients[ing.ID] = cloneIngredient(ing)
+		s.ingredients[ing.ID] = withDerivedAvoidTags(cloneIngredient(ing))
 	}
 
 	for _, rec := range ds.Recipes {
