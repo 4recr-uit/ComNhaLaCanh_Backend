@@ -104,3 +104,105 @@ func TestMatchSearchTokenConfusionPairs(t *testing.T) {
 		}
 	}
 }
+
+func TestDeduplicateSearchTokensPreservesNegation(t *testing.T) {
+	cases := []struct {
+		query string
+		want  []string
+	}{
+		{"ca ca", []string{"ca"}},
+		{"không thịt", []string{"không", "thịt"}},
+		{"không đường không dầu", []string{"không", "đường", "không", "dầu"}},
+		{"thịt kho không thịt", []string{"thịt", "kho", "không", "thịt"}},
+		{"không dầu không dầu", []string{"không", "dầu"}},
+	}
+	for _, tc := range cases {
+		gotTokens := DeduplicateSearchTokens(TokenizeSearch(tc.query))
+		got := make([]string, len(gotTokens))
+		for i, tok := range gotTokens {
+			got[i] = tok.Raw
+		}
+		if len(got) != len(tc.want) {
+			t.Errorf("DeduplicateSearchTokens(%q) = %v, want %v", tc.query, got, tc.want)
+			continue
+		}
+		for i := range tc.want {
+			if got[i] != tc.want[i] {
+				t.Errorf("DeduplicateSearchTokens(%q) = %v, want %v", tc.query, got, tc.want)
+				break
+			}
+		}
+	}
+}
+
+func TestRound8PhraseAndNegationTokenRules(t *testing.T) {
+	matchPair := func(query, target string, qi, ti int) bool {
+		qt := TokenizeSearch(query)
+		tt := TokenizeSearch(target)
+		ok, _ := MatchStrongPhraseToken(qt[qi], tt[ti], qt, tt, qi, ti)
+		return ok
+	}
+
+	// 1. Direct negation: negated query token requires negated target token.
+	if matchPair("không thịt", "Mực nhồi thịt bằng nồi chiên không dầu", 1, 2) {
+		t.Error("expected negated 'thịt' in query NOT to match affirmative 'thịt' in target")
+	}
+	if matchPair("khong thit", "Thịt kho bằng nồi chiên không dầu", 1, 0) {
+		t.Error("expected unaccented negated 'thit' NOT to match affirmative 'Thịt' in target")
+	}
+	if !matchPair("không thịt", "Kho quẹt không thịt", 1, 3) {
+		t.Error("expected negated 'thịt' in query to match negated 'thịt' in target")
+	}
+	if !matchPair("khong thit", "Kho quẹt không thịt", 1, 3) {
+		t.Error("expected unaccented negated 'thit' to match negated 'thịt' in target")
+	}
+	if matchPair("thịt kho", "Kho quẹt không thịt", 0, 3) {
+		t.Error("expected affirmative 'thịt' NOT to match negated 'thịt' in target")
+	}
+
+	// 2. kho vs khô must respect accents and contiguous phrase position, not equal length.
+	if matchPair("gà kho lá chanh", "Khô gà lá chanh", 1, 0) {
+		t.Error("accented 'gà kho lá chanh' must not match 'Khô'")
+	}
+	if matchPair("thịt bò kho", "Thịt bò khô", 2, 2) {
+		t.Error("accented 'thịt bò kho' must not match 'khô'")
+	}
+	if !matchPair("thit bo kho", "Thịt bò khô", 2, 2) {
+		t.Error("unaccented 'thit bo kho' should match 'Thịt bò khô'")
+	}
+	if !matchPair("thit bo kho", "Thịt bò khô (công thức được chia sẻ từ người dùng)", 2, 2) {
+		t.Error("unaccented 'thit bo kho' should match 'Thịt bò khô' even with suffix")
+	}
+	if !matchPair("kho ga", "Gỏi xoài khô gà tóp mỡ", 0, 2) {
+		t.Error("unaccented 'kho ga' should match contiguous middle phrase 'khô gà'")
+	}
+	if matchPair("kho ga", "Gà nấu măng khô", 0, 3) {
+		t.Error("unaccented 'kho ga' must not match separated 'khô' at end of 'Gà nấu măng khô'")
+	}
+	if !matchPair("kho muc nuong", "Mực khô nướng", 0, 1) {
+		t.Error("unaccented 'kho muc nuong' should match 'Mực khô nướng'")
+	}
+	if !matchPair("kho muc nuong", "Khô mực nướng", 0, 0) {
+		t.Error("unaccented 'kho muc nuong' should match 'Khô mực nướng'")
+	}
+	if matchPair("ga kho la chanh", "Khô gà lá chanh", 1, 0) {
+		t.Error("unaccented 'ga kho la chanh' must not turn 'kho' into 'khô' in reversed order")
+	}
+
+	// 3. kho qua must exclude temporal phrase "qua đêm" when query is unaccented "kho qua".
+	if matchPair("kho qua", "Cá kho qua đêm", 1, 2) {
+		t.Error("unaccented 'kho qua' must not match temporal 'qua đêm' in 'Cá kho qua đêm'")
+	}
+	if !matchPair("cá kho qua đêm", "Cá kho qua đêm", 2, 2) {
+		t.Error("explicit 'cá kho qua đêm' must match itself")
+	}
+	if !matchPair("kho qua", "Khổ qua hầm chay", 0, 0) {
+		t.Error("unaccented 'kho qua' must match 'Khổ qua hầm chay'")
+	}
+	if !matchPair("kho qua", "Vịt kho khổ qua", 0, 2) {
+		t.Error("unaccented 'kho qua' must match 'Vịt kho khổ qua'")
+	}
+	if matchPair("kho qua", "Cá quả kho chuối", 1, 1) {
+		t.Error("unaccented 'kho qua' must not match 'quả'")
+	}
+}

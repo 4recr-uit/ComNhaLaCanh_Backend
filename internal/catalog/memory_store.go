@@ -291,27 +291,15 @@ func matchCandidates(
 	candidates []Recipe,
 	docFor func(id string) SearchDocument,
 ) ([]rankedRecipe, string, string) {
-	// Evaluate strict tokens and high-confidence position/phrase-contextual matches
-	// together so a single unordered strict match (e.g. "Gà kho lá chanh" for
-	// "kho ga la chanh", or "Vịt kho khổ qua" for "kho qua") cannot hide a stronger
-	// phrase match ("Khô gà lá chanh", "Khổ qua hầm chay") in either single-set or
-	// chunked ID searches.
+	// Single unified pass: MatchStrongPhraseToken already enforces strict accent,
+	// negation, and position/phrase-contextual rules, so running a second identical
+	// pass when empty was redundant.
 	if res, matchedScope := matchCandidatesWithCtx(queryTokens, scope, candidates, docFor, textnorm.MatchStrongPhraseToken); len(res) > 0 {
 		stage := SearchStageStrictTitle
 		if matchedScope == SearchScopeIngredient {
 			stage = SearchStageStrictIngredient
 		}
 		return res, matchedScope, stage
-	}
-	// Level 2 fallback: only for completely unaccented queries that produced zero primary matches.
-	if !textnorm.HasAnyAccent(queryTokens) {
-		if res, matchedScope := matchCandidatesWithCtx(queryTokens, scope, candidates, docFor, textnorm.MatchSearchTokenRelaxedInPhraseContext); len(res) > 0 {
-			stage := SearchStageRelaxedTitle
-			if matchedScope == SearchScopeIngredient {
-				stage = SearchStageRelaxedIngredient
-			}
-			return res, matchedScope, stage
-		}
 	}
 	return nil, "", ""
 }

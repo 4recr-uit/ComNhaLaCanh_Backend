@@ -72,18 +72,34 @@ func TokenizeSearch(s string) []SearchToken {
 	return tokens
 }
 
-// DeduplicateSearchTokens removes duplicate tokens by Raw value while preserving order.
+// DeduplicateSearchTokens removes duplicate tokens by (Raw, negated) while
+// preserving order and keeping "không" markers that negate distinct terms so
+// multi-negation queries such as "không đường không dầu" keep both negations.
 func DeduplicateSearchTokens(tokens []SearchToken) []SearchToken {
 	if len(tokens) <= 1 {
 		return tokens
 	}
-	seen := make(map[string]struct{}, len(tokens))
+	type dedupKey struct {
+		raw     string
+		negated bool
+	}
+	seen := make(map[dedupKey]struct{}, len(tokens))
 	out := make([]SearchToken, 0, len(tokens))
-	for _, t := range tokens {
-		if _, ok := seen[t.Raw]; ok {
+	for i, t := range tokens {
+		if t.Folded == "khong" && i+1 < len(tokens) {
+			nextKey := dedupKey{raw: tokens[i+1].Raw, negated: true}
+			if _, dup := seen[nextKey]; dup {
+				continue
+			}
+			out = append(out, t)
 			continue
 		}
-		seen[t.Raw] = struct{}{}
+		negated := i > 0 && tokens[i-1].Folded == "khong"
+		k := dedupKey{raw: t.Raw, negated: negated}
+		if _, ok := seen[k]; ok {
+			continue
+		}
+		seen[k] = struct{}{}
 		out = append(out, t)
 	}
 	return out
@@ -140,11 +156,11 @@ func MatchSearchTokenRelaxedInPhraseContext(
 // IsDirectlyNegated reports whether targetTokens[idx] is immediately preceded
 // by the Vietnamese negation word "không".
 func IsDirectlyNegated(targetTokens []SearchToken, idx int) bool {
-	return idx > 0 && targetTokens != nil && idx <= len(targetTokens) && targetTokens[idx-1].Raw == "không"
+	return idx > 0 && targetTokens != nil && idx < len(targetTokens) && targetTokens[idx-1].Raw == "không"
 }
 
 func isQueryTokenNegated(queryTokens []SearchToken, idx int) bool {
-	return idx > 0 && queryTokens != nil && idx <= len(queryTokens) && queryTokens[idx-1].Folded == "khong"
+	return idx > 0 && queryTokens != nil && idx < len(queryTokens) && queryTokens[idx-1].Folded == "khong"
 }
 
 // MatchStrongPhraseToken matches a query token against a target token for the
@@ -175,7 +191,7 @@ func matchSearchTokenRelaxedAt(
 	queryTokens, targetTokens []SearchToken,
 	qi, ti int,
 ) (matched bool, accentExact bool) {
-	if ti >= 0 && IsDirectlyNegated(targetTokens, ti) && !isQueryTokenNegated(queryTokens, qi) {
+	if ti >= 0 && IsDirectlyNegated(targetTokens, ti) != isQueryTokenNegated(queryTokens, qi) {
 		return false, false
 	}
 	if query.HasAccent {
@@ -185,9 +201,17 @@ func matchSearchTokenRelaxedAt(
 		return false, false
 	}
 	// When the query contains unaccented "kho qua" adjacently, do not allow "qua"
-	// to match accented "quả"/"quà"/etc. so "kho qua" never pairs "kho" with "quả".
-	if query.Raw == "qua" && qi > 0 && queryTokens != nil && qi <= len(queryTokens) && queryTokens[qi-1].Raw == "kho" {
+	// to match accented "quả"/"quà"/etc. so "kho qua" never pairs "kho" with "quả",
+	// and exclude the temporal phrase "kho qua đêm" unless the query itself specifies
+	// accents or "dem".
+	if query.Raw == "qua" && qi > 0 && queryTokens != nil && qi < len(queryTokens) && queryTokens[qi-1].Raw == "kho" {
 		if target.Raw == "qua" {
+			queryIsOvernight := qi+1 < len(queryTokens) && queryTokens[qi+1].Folded == "dem"
+			if !HasAnyAccent(queryTokens) && !queryIsOvernight &&
+				ti > 0 && targetTokens != nil && ti+1 < len(targetTokens) &&
+				targetTokens[ti-1].Raw == "kho" && targetTokens[ti+1].Folded == "dem" {
+				return false, false
+			}
 			return true, true
 		}
 		return false, false
@@ -213,10 +237,22 @@ func matchSearchTokenRelaxedAt(
 			return false, false
 		}
 		if target.Raw == "khô" {
-			if qi == 0 && ti == 0 && len(queryTokens) >= 2 && targetTokens != nil && len(targetTokens) >= 2 {
+			if HasAnyAccent(queryTokens) || targetTokens == nil || qi < 0 || ti < 0 {
+				return false, false
+			}
+			// Forward adjacent phrase ("khô <item>") anywhere in query and target.
+			if qi+1 < len(queryTokens) && ti+1 < len(targetTokens) &&
+				targetTokens[ti+1].Folded == queryTokens[qi+1].Folded {
 				return true, false
 			}
-			if len(queryTokens) >= 3 && targetTokens != nil && len(queryTokens) == len(targetTokens) {
+			// Backward adjacent phrase for 3+ word unaccented queries (e.g. "thit bo kho" -> "Thịt bò khô ...").
+			if len(queryTokens) >= 3 && qi > 0 && ti > 0 &&
+				targetTokens[ti-1].Folded == queryTokens[qi-1].Folded {
+				return true, false
+			}
+			// Swapped leading compound for 3+ word unaccented queries (e.g. "kho muc nuong" -> "Mực khô nướng").
+			if len(queryTokens) >= 3 && qi == 0 && ti > 0 &&
+				targetTokens[ti-1].Folded == queryTokens[1].Folded {
 				return true, false
 			}
 			return false, false
