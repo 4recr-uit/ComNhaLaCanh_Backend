@@ -78,6 +78,8 @@ type RecipeMatch struct {
 	UnknownItems     []UnknownItem         `json:"unknownItems"`
 	SeasoningNotes   []string              `json:"seasoningNotes,omitempty"`
 	TasteScore       int                   `json:"-"`
+	// rankScore is the millionths-rounded ranking score; it is internal and never serialized.
+	rankScore int64
 }
 
 // Response groups recommendations and communicates empty-pantry or over-filtered states.
@@ -112,7 +114,12 @@ func (e *Engine) Recommend(ctx context.Context, req Request) (Response, error) {
 	if err != nil {
 		return Response{}, err
 	}
+	ingMap, err = e.withPantryIngredients(ctx, req.Pantry, ingMap)
+	if err != nil {
+		return Response{}, err
+	}
 	avoided := normalizeSet(req.Taste.Avoided)
+	avoidedMemo := make(map[string]bool)
 	preferred := normalizeSet(req.Taste.PreferredTags)
 
 	resp := Response{
@@ -126,6 +133,9 @@ func (e *Engine) Recommend(ctx context.Context, req Request) (Response, error) {
 	const maxGroup = 50
 	large := len(recipes) > 500
 	pantryAgg := aggregatePantry(req.Pantry, ingMap)
+	// Overlap uses core ingredients when the pantry has any. If none of them appears in the
+	// catalog, fall back to any main ingredient so a stray item plus staples still finds dishes.
+	coreOverlap := large && pantryAgg.coreKeys > 0 && anySharesCoreIngredient(recipes, ingMap, pantryAgg)
 	eligible := make([]*catalog.Recipe, 0, 256)
 
 	for n := range recipes {
@@ -133,10 +143,18 @@ func (e *Engine) Recommend(ctx context.Context, req Request) (Response, error) {
 		if !PassesFilters(rec, ingMap, req.Category, req.MaxMinutes, nil) {
 			continue
 		}
-		if large && len(req.Pantry) > 0 && !sharesMainIngredient(&rec, ingMap, pantryAgg) {
-			continue
+		if large && len(req.Pantry) > 0 {
+			var overlaps bool
+			if coreOverlap {
+				overlaps = sharesCoreIngredient(&rec, ingMap, pantryAgg)
+			} else {
+				overlaps = sharesMainIngredient(&rec, ingMap, pantryAgg)
+			}
+			if !overlaps {
+				continue
+			}
 		}
-		if ContainsAvoidedIngredient(rec, ingMap, avoided) {
+		if containsAvoided(rec, ingMap, avoided, avoidedMemo) {
 			continue
 		}
 
@@ -193,6 +211,46 @@ func (e *Engine) Recommend(ctx context.Context, req Request) (Response, error) {
 	return resp, nil
 }
 
+// withPantryIngredients adds the pantry's ingredients that no recipe references, so they can join a
+// match group. MatchData returns only recipe ingredients, and the shared map is copied only when
+// something is missing, because the Postgres snapshot map is cached and must not change.
+func (e *Engine) withPantryIngredients(ctx context.Context, pantry []PantryItem, ingMap map[string]catalog.Ingredient) (map[string]catalog.Ingredient, error) {
+	var missing []string
+	for _, p := range pantry {
+		ids := []string{p.IngredientID}
+		if canonical, ok := legacyIngredientIDs[p.IngredientID]; ok {
+			// Installed apps send these slugs on every request; a known target needs no store lookup.
+			if _, known := ingMap[canonical]; known {
+				continue
+			}
+			ids = append(ids, canonical)
+		}
+		for _, id := range ids {
+			if _, known := ingMap[id]; !known && id != "" {
+				missing = append(missing, id)
+			}
+		}
+	}
+	if len(missing) == 0 {
+		return ingMap, nil
+	}
+	extra, err := e.store.GetIngredientsByIDs(ctx, missing)
+	if err != nil {
+		return nil, err
+	}
+	if len(extra) == 0 {
+		return ingMap, nil
+	}
+	out := make(map[string]catalog.Ingredient, len(ingMap)+len(extra))
+	for id, ing := range ingMap {
+		out[id] = ing
+	}
+	for id, ing := range extra {
+		out[id] = ing
+	}
+	return out, nil
+}
+
 // EvaluateRecipe evaluates a single recipe against req (used by Bếp AI and detail checks).
 func (e *Engine) EvaluateRecipe(ctx context.Context, rec catalog.Recipe, req Request) (RecipeMatch, bool, error) {
 	if req.Servings <= 0 {
@@ -221,19 +279,25 @@ func EvaluateWithIngredients(rec catalog.Recipe, ingMap map[string]catalog.Ingre
 // or whose title names an avoided food. Recipes often omit that food from their list, so the title is
 // checked too. The title check runs last because it is the costlier one.
 func ContainsAvoidedIngredient(rec catalog.Recipe, ingMap map[string]catalog.Ingredient, avoided map[string]struct{}) bool {
+	return containsAvoided(rec, ingMap, avoided, nil)
+}
+
+// containsAvoided is ContainsAvoidedIngredient with an optional memo of per-ingredient results,
+// keyed by ID, that a caller reuses across the recipes of one request.
+func containsAvoided(rec catalog.Recipe, ingMap map[string]catalog.Ingredient, avoided map[string]struct{}, memo map[string]bool) bool {
 	if len(avoided) == 0 {
 		return false
 	}
 	for _, line := range rec.Ingredients {
-		if _, ok := avoided[textnorm.Normalize(line.IngredientID)]; ok {
-			return true
-		}
-		if ing, ok := ingMap[line.IngredientID]; ok {
-			for _, tag := range ing.AvoidTags {
-				if _, hit := avoided[textnorm.Normalize(tag)]; hit {
-					return true
-				}
+		hit, known := memo[line.IngredientID]
+		if !known {
+			hit = ingredientAvoided(line.IngredientID, ingMap, avoided)
+			if memo != nil {
+				memo[line.IngredientID] = hit
 			}
+		}
+		if hit {
+			return true
 		}
 	}
 	if !anyDerivedAvoidTag(avoided) {
@@ -242,6 +306,21 @@ func ContainsAvoidedIngredient(rec catalog.Recipe, ingMap map[string]catalog.Ing
 	for _, tag := range catalog.RecipeTitleAvoidTags(rec.Title) {
 		if _, hit := avoided[tag]; hit {
 			return true
+		}
+	}
+	return false
+}
+
+// ingredientAvoided reports whether the ingredient id matches an avoided ID or one of its avoid tags.
+func ingredientAvoided(id string, ingMap map[string]catalog.Ingredient, avoided map[string]struct{}) bool {
+	if _, ok := avoided[textnorm.Normalize(id)]; ok {
+		return true
+	}
+	if ing, ok := ingMap[id]; ok {
+		for _, tag := range ing.AvoidTags {
+			if _, hit := avoided[textnorm.Normalize(tag)]; hit {
+				return true
+			}
 		}
 	}
 	return false
@@ -273,16 +352,35 @@ func PassesFilters(rec catalog.Recipe, ingMap map[string]catalog.Ingredient, cat
 }
 
 type pantryKey struct {
-	ingredientID string
-	state        string
+	matchKey string
+	state    string
 }
 
 type pantryBucket struct {
 	lines []PantryItem
 }
 
-func aggregatePantry(items []PantryItem, ingMap map[string]catalog.Ingredient) map[pantryKey]*pantryBucket {
-	buckets := make(map[pantryKey]*pantryBucket, len(items))
+// pantryIndex groups pantry lines by (match key, state). core holds the keys of known non-staple
+// pantry items, and coreKeys counts their distinct match keys. Overlap and pantry-use counting look
+// only at core items, so staples alone never make a recipe a candidate.
+type pantryIndex struct {
+	buckets  map[pantryKey]*pantryBucket
+	core     map[pantryKey]struct{}
+	coreKeys int
+}
+
+// matchKeyOf returns the key that groups id with its interchangeable ingredients. Unknown IDs and
+// ingredients without a key (hand-built maps) match only themselves.
+func matchKeyOf(id string, ingMap map[string]catalog.Ingredient) string {
+	if ing, ok := ingMap[id]; ok && ing.MatchKey != "" {
+		return ing.MatchKey
+	}
+	return id
+}
+
+func aggregatePantry(items []PantryItem, ingMap map[string]catalog.Ingredient) *pantryIndex {
+	idx := &pantryIndex{buckets: make(map[pantryKey]*pantryBucket, len(items)), core: make(map[pantryKey]struct{})}
+	coreKeys := make(map[string]struct{})
 	for _, item := range items {
 		item = resolvePantryItem(item, ingMap)
 		ing, ok := ingMap[item.IngredientID]
@@ -291,23 +389,63 @@ func aggregatePantry(items []PantryItem, ingMap map[string]catalog.Ingredient) m
 			state = ing.State
 		}
 		key := pantryKey{
-			ingredientID: item.IngredientID,
-			state:        state,
+			matchKey: matchKeyOf(item.IngredientID, ingMap),
+			state:    state,
 		}
-		b, exists := buckets[key]
+		b, exists := idx.buckets[key]
 		if !exists {
 			b = &pantryBucket{}
-			buckets[key] = b
+			idx.buckets[key] = b
 		}
 		b.lines = append(b.lines, item)
+		if ok && !ing.Staple {
+			idx.core[key] = struct{}{}
+			coreKeys[key.matchKey] = struct{}{}
+		}
 	}
-	return buckets
+	idx.coreKeys = len(coreKeys)
+	return idx
+}
+
+// lookup returns the pantry bucket that can satisfy a recipe line for ingredient id, or nil.
+func (p *pantryIndex) lookup(id string, ingMap map[string]catalog.Ingredient) *pantryBucket {
+	return p.buckets[pantryKey{matchKey: matchKeyOf(id, ingMap), state: ingMap[id].State}]
+}
+
+// hasCore reports whether the pantry holds a known non-staple item that satisfies id's key and state.
+func (p *pantryIndex) hasCore(id string, ingMap map[string]catalog.Ingredient) bool {
+	_, ok := p.core[pantryKey{matchKey: matchKeyOf(id, ingMap), state: ingMap[id].State}]
+	return ok
+}
+
+// recipeHasCoreLine reports whether rec has a main ingredient that is not a staple.
+func recipeHasCoreLine(rec *catalog.Recipe, ingMap map[string]catalog.Ingredient) bool {
+	for _, ln := range rec.Ingredients {
+		if ln.Role == catalog.RoleMain && !ingMap[ln.IngredientID].Staple {
+			return true
+		}
+	}
+	return false
 }
 
 // sharesMainIngredient reports whether any main ingredient of rec is present in the pantry.
-func sharesMainIngredient(rec *catalog.Recipe, ingMap map[string]catalog.Ingredient, pantryAgg map[pantryKey]*pantryBucket) bool {
+func sharesMainIngredient(rec *catalog.Recipe, ingMap map[string]catalog.Ingredient, pantry *pantryIndex) bool {
 	for _, ln := range rec.Ingredients {
-		if ln.Role == catalog.RoleMain && pantryAgg[pantryKey{ingredientID: ln.IngredientID, state: ingMap[ln.IngredientID].State}] != nil {
+		if ln.Role == catalog.RoleMain && pantry.lookup(ln.IngredientID, ingMap) != nil {
+			return true
+		}
+	}
+	return false
+}
+
+// sharesCoreIngredient is sharesMainIngredient restricted to core lines (non-staple mains). A recipe
+// whose mains are all staples shares no core ingredient, so staples alone never pull it in.
+func sharesCoreIngredient(rec *catalog.Recipe, ingMap map[string]catalog.Ingredient, pantry *pantryIndex) bool {
+	for _, ln := range rec.Ingredients {
+		if ln.Role != catalog.RoleMain || ingMap[ln.IngredientID].Staple {
+			continue
+		}
+		if pantry.hasCore(ln.IngredientID, ingMap) {
 			return true
 		}
 	}
@@ -315,9 +453,19 @@ func sharesMainIngredient(rec *catalog.Recipe, ingMap map[string]catalog.Ingredi
 }
 
 // anySharesMainIngredient scans the whole catalog; it runs only on the empty-result path.
-func anySharesMainIngredient(recipes []catalog.Recipe, ingMap map[string]catalog.Ingredient, pantryAgg map[pantryKey]*pantryBucket) bool {
+func anySharesMainIngredient(recipes []catalog.Recipe, ingMap map[string]catalog.Ingredient, pantry *pantryIndex) bool {
 	for n := range recipes {
-		if sharesMainIngredient(&recipes[n], ingMap, pantryAgg) {
+		if sharesMainIngredient(&recipes[n], ingMap, pantry) {
+			return true
+		}
+	}
+	return false
+}
+
+// anySharesCoreIngredient scans the whole catalog and stops at the first recipe that shares a core ingredient.
+func anySharesCoreIngredient(recipes []catalog.Recipe, ingMap map[string]catalog.Ingredient, pantry *pantryIndex) bool {
+	for n := range recipes {
+		if sharesCoreIngredient(&recipes[n], ingMap, pantry) {
 			return true
 		}
 	}
@@ -334,11 +482,46 @@ type mergedReqLine struct {
 	qty          float64
 }
 
-// EvaluateRecipeWithContext computes missing/unknown status, group, taste score, and reason for rec.
+// Availability levels per core ingredient used for ranking. Anything below availUnknown is insufficient.
+const (
+	availEnough      = 1.0
+	availUnknown     = 0.9
+	availPartialBase = 0.5
+	availPartialSpan = 0.4
+)
+
+// coreTally accumulates one core ingredient (match key) across the recipe lines that name it.
+type coreTally struct {
+	present   bool // some pantry item satisfies the key, whatever its quantity
+	pantryUse bool // a non-staple pantry item satisfies the key
+	avail     float64
+}
+
+func (t *coreTally) raise(level float64) {
+	if level > t.avail {
+		t.avail = level
+	}
+}
+
+// convertPantryLine converts one pantry line into the recipe line's unit. The pantry item's own
+// unit conversions apply first, so a group member with its own conversions still counts.
+func convertPantryLine(p PantryItem, line mergedReqLine, ingMap map[string]catalog.Ingredient, lineConv map[string]float64) (float64, bool) {
+	conv := lineConv
+	if p.IngredientID != line.ingredientID {
+		conv = ingMap[p.IngredientID].ConversionMap()
+	}
+	converted, ok := units.Convert(*p.Quantity, p.Unit, line.unit, conv)
+	if !ok && p.IngredientID != line.ingredientID {
+		converted, ok = units.Convert(*p.Quantity, p.Unit, line.unit, lineConv)
+	}
+	return converted, ok
+}
+
+// EvaluateRecipeWithContext computes missing/unknown status, group, rank score, and reason for rec.
 func EvaluateRecipeWithContext(
 	rec catalog.Recipe,
 	ingMap map[string]catalog.Ingredient,
-	pantry map[pantryKey]*pantryBucket,
+	pantry *pantryIndex,
 	servings int,
 	spicePref string,
 	preferred map[string]struct{},
@@ -378,22 +561,52 @@ func EvaluateRecipeWithContext(
 		merged = append(merged, ml)
 	}
 
+	// Core lines are main lines that are not staples. A recipe with no core line treats all its mains as core.
+	hasCore := recipeHasCoreLine(&rec, ingMap)
+
 	var (
 		missingItems   = []MissingItem{}
 		unknownItems   = []UnknownItem{}
 		seasoningNotes = []string{}
 		matchedMains   []string
-		totalMain      int
-		matchedMain    int
+		namedKeys      = make(map[string]struct{})
+		tallies        = make(map[string]*coreTally)
+		tallyOrder     []*coreTally
+		missingStaples int
 	)
 
 	for _, line := range merged {
 		ing := ingMap[line.ingredientID]
 		conv := ing.ConversionMap()
-		bucket := pantry[pantryKey{ingredientID: line.ingredientID, state: ing.State}]
+		bucket := pantry.lookup(line.ingredientID, ingMap)
+		core := line.role == catalog.RoleMain && (!hasCore || !ing.Staple)
 
-		if line.role == catalog.RoleMain {
-			totalMain++
+		var tally *coreTally
+		key := matchKeyOf(line.ingredientID, ingMap)
+		if core {
+			tally = tallies[key]
+			if tally == nil {
+				tally = &coreTally{}
+				tallies[key] = tally
+				tallyOrder = append(tallyOrder, tally)
+			}
+			tally.present = tally.present || bucket != nil
+			tally.pantryUse = tally.pantryUse || pantry.hasCore(line.ingredientID, ingMap)
+		}
+		// settle records the availability level a satisfied core line reaches. Levels at or above
+		// availUnknown are named in the reason text, since those ingredients are not in missingItems.
+		settle := func(level float64) {
+			if !core {
+				return
+			}
+			tally.raise(level)
+			if level < availUnknown {
+				return
+			}
+			if _, seen := namedKeys[key]; !seen {
+				namedKeys[key] = struct{}{}
+				matchedMains = append(matchedMains, line.displayName)
+			}
 		}
 
 		if line.role == catalog.RoleToTaste {
@@ -433,20 +646,21 @@ func EvaluateRecipeWithContext(
 				DisplayUnit:  units.DisplayLabel(line.unit),
 				Formatted:    formatted,
 			})
+			if ing.Staple {
+				missingStaples++
+			}
 			continue
 		}
 
-		if !line.hasQty && ing.State == "unknown" && line.note != "" {
+		if !line.hasQty && ing.State == "unknown" && line.note != "" && !ing.Staple {
 			// Imported quantities without a compatible measurement require confirmation.
 			unknownItems = append(unknownItems, UnknownItem{IngredientID: line.ingredientID, DisplayName: line.displayName, Prompt: "Kiểm tra lượng " + line.displayName + " theo công thức: " + line.note})
+			settle(availUnknown)
 			continue
 		}
 		if !line.hasQty {
 			// Recipe itself has no target quantity; presence suffices.
-			if line.role == catalog.RoleMain {
-				matchedMain++
-				matchedMains = append(matchedMains, line.displayName)
-			}
+			settle(availEnough)
 			continue
 		}
 
@@ -457,7 +671,7 @@ func EvaluateRecipeWithContext(
 				hasUnknown = true
 				continue
 			}
-			converted, ok := units.Convert(*pLine.Quantity, pLine.Unit, line.unit, conv)
+			converted, ok := convertPantryLine(pLine, line, ingMap, conv)
 			if !ok {
 				hasUnknown = true
 				continue
@@ -467,10 +681,13 @@ func EvaluateRecipeWithContext(
 
 		diff := line.qty - available
 		if diff <= 1e-6 {
-			if line.role == catalog.RoleMain {
-				matchedMain++
-				matchedMains = append(matchedMains, line.displayName)
-			}
+			settle(availEnough)
+			continue
+		}
+
+		if hasUnknown && ing.Staple {
+			// A staple present without a usable quantity counts as available; staples are never assumed absent.
+			settle(availEnough)
 			continue
 		}
 
@@ -484,12 +701,19 @@ func EvaluateRecipeWithContext(
 				DisplayUnit:  units.DisplayLabel(line.unit),
 				Prompt:       fmt.Sprintf("Bạn có đủ %s %s không?", units.FormatQty(reqRounded, line.unit), strings.ToLower(line.displayName)),
 			})
+			settle(availUnknown)
 			continue
 		}
 
+		if core {
+			tally.raise(availPartialBase + availPartialSpan*math.Min(1, available/line.qty))
+		}
 		reqRounded := roundQty(line.qty)
 		availRounded := roundQty(available)
 		missRounded := roundQty(diff)
+		if ing.Staple {
+			missingStaples++
+		}
 		missingItems = append(missingItems, MissingItem{
 			IngredientID: line.ingredientID,
 			DisplayName:  line.displayName,
@@ -509,6 +733,34 @@ func EvaluateRecipeWithContext(
 		group = GroupNeedCheck
 	}
 
+	// Ranking inputs. Tallies are walked in recipe order, so the float sum is deterministic.
+	var coverageSum float64
+	matchedCore, usedPantryCore, insufficient := 0, 0, 0
+	for _, t := range tallyOrder {
+		coverageSum += t.avail
+		if t.present {
+			matchedCore++
+		}
+		if t.pantryUse {
+			usedPantryCore++
+		}
+		if t.avail < availUnknown {
+			insufficient++
+		}
+	}
+	totalCore := len(tallyOrder)
+	coverage := 0.0
+	if totalCore > 0 {
+		coverage = coverageSum / float64(totalCore)
+	}
+	pantryUse := 0.0
+	if pantry.coreKeys > 0 {
+		pantryUse = math.Min(1, float64(usedPantryCore)/float64(min(3, pantry.coreKeys)))
+	}
+	score := 0.5*coverage + 0.4*pantryUse -
+		0.03*float64(min(5, missingStaples)) -
+		0.05*float64(min(3, insufficient))
+
 	reason := buildReason(group, servings, matchedMains, missingItems, unknownItems)
 	tasteScore := computeTasteScore(rec, spicePref, preferred)
 
@@ -517,12 +769,13 @@ func EvaluateRecipeWithContext(
 		Group:            group,
 		Servings:         servings,
 		Reason:           reason,
-		MatchedMainCount: matchedMain,
-		TotalMainCount:   totalMain,
+		MatchedMainCount: matchedCore,
+		TotalMainCount:   totalCore,
 		MissingItems:     missingItems,
 		UnknownItems:     unknownItems,
 		SeasoningNotes:   seasoningNotes,
 		TasteScore:       tasteScore,
+		rankScore:        int64(math.Round(score * 1e6)),
 	}
 }
 
@@ -596,14 +849,8 @@ func computeTasteScore(rec catalog.Recipe, spicePref string, preferred map[strin
 func sortMatches(matches []RecipeMatch) {
 	sort.SliceStable(matches, func(i, j int) bool {
 		a, b := matches[i], matches[j]
-		ra := ratio(a.MatchedMainCount, a.TotalMainCount)
-		rb := ratio(b.MatchedMainCount, b.TotalMainCount)
-		if math.Abs(ra-rb) > 1e-9 {
-			return ra > rb
-		}
-		// Prefer the complete dish that uses more of the supplied main ingredients.
-		if a.Group == GroupCookNow && b.Group == GroupCookNow && a.MatchedMainCount != b.MatchedMainCount {
-			return a.MatchedMainCount > b.MatchedMainCount
+		if a.rankScore != b.rankScore {
+			return a.rankScore > b.rankScore
 		}
 		if len(a.MissingItems) != len(b.MissingItems) {
 			return len(a.MissingItems) < len(b.MissingItems)
@@ -618,13 +865,6 @@ func sortMatches(matches []RecipeMatch) {
 		}
 		return a.Recipe.ID < b.Recipe.ID
 	})
-}
-
-func ratio(matched, total int) float64 {
-	if total <= 0 {
-		return 1
-	}
-	return float64(matched) / float64(total)
 }
 
 func minutesOrMax(m *int) int {
